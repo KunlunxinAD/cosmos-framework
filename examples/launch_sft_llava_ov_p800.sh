@@ -44,6 +44,8 @@ export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
 export HF_DATASETS_OFFLINE="${HF_DATASETS_OFFLINE:-1}"
 # 延迟图片解码至 VLMProcessor，避免新版 Datasets filter 重复编码图片。
 export LLAVA_OV_DEFER_IMAGE_DECODE="${LLAVA_OV_DEFER_IMAGE_DECODE:-1}"
+# 可选的 LLaVA-OV 全局 Batch 规划，实验阶段默认关闭；开启时需提供离线索引。
+export LLAVA_OV_GLOBAL_BATCH_PLAN="${LLAVA_OV_GLOBAL_BATCH_PLAN:-0}"
 
 # 启用 CPU 视觉位置索引、Index Put 和 DeepStack Index Add 优化。
 export COSMOS_QWEN3VL_VISUAL_INDEX="${COSMOS_QWEN3VL_VISUAL_INDEX:-1}"

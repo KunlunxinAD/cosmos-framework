@@ -65,6 +65,7 @@ from cosmos_framework.data.generator.processors import build_processor
 from cosmos_framework.utils.reasoner.constant import IGNORE_INDEX
 from cosmos_framework.configs.base.reasoner.experiment.dataflow_roles import VLMProcessor, VLMCollator
 from cosmos_framework.callbacks.cosmos_dataloader_state import CosmosDataLoaderStateCallback
+from cosmos_framework.configs.base.reasoner.experiment.llava_ov_batch_plan import build_llava_ov_dataloader
 
 cs = ConfigStore.instance()
 
@@ -253,7 +254,7 @@ pre_exp012_llava_ov = LazyDict(
         # pointing at lmms-lab/LLaVA-OneVision-Data streamed from HuggingFace Hub,
         # wired through the four-role dataflow (IterableDistributor, VLMProcessor,
         # PoolPackingBatcher, VLMCollator).
-        dataloader_train=L(CosmosDataLoader)(
+        dataloader_train=L(build_llava_ov_dataloader)(
             distributor=L(IterableDistributor)(
                 iterable=L(get_llava_ov_streaming)(subset="ai2d(gpt4v)", split="train"),
             ),
@@ -272,6 +273,8 @@ pre_exp012_llava_ov = LazyDict(
             ),
             collator=L(VLMCollator)(cpu_telemetry=False),
             num_workers=2,
+            plan_grad_accum_iter="${trainer.grad_accum_iter}",
+            plan_context_parallel_shard_degree="${model.config.parallelism.context_parallel_shard_degree}",
         ),
         dataloader_val=None,
         # Suppress S3 uploads in callbacks (iter_speed.save_s3, param_count.save_s3,
