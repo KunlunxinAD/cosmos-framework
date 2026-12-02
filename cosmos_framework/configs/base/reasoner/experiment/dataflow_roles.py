@@ -116,7 +116,14 @@ class VLMProcessor(RawItemProcessor):
 class VLMCollator(BatchCollator):
     """Pad-and-stack collation for any batch size: right-pads sequence tensors to
     a multiple of 16, flat-concatenates vision tensors on dim 0, and stamps resume
-    meta (zeros — streaming source has no position)."""
+    meta (zeros — streaming source has no position).
+
+    Optional CPU telemetry follows the upstream custom_collate contract. It
+    leaves the training tensors and the default collation behavior unchanged.
+    """
+
+    def __init__(self, cpu_telemetry: bool = False) -> None:
+        self.cpu_telemetry = cpu_telemetry
 
     def collate(self, samples: list[dict]) -> dict:
         # Parity with upstream custom_collate: skip if already collated.
@@ -223,6 +230,18 @@ class VLMCollator(BatchCollator):
                 regular[key] = default_collate([s[key] for s in samples])
 
         batch = {**regular, **special, "collated": True}
+        if self.cpu_telemetry:
+            # Read unpadded CPU samples. Python ints survive misc.to() without
+            # device transfer, avoiding the callback's pad-id and sum D2H syncs.
+            seq_lens = [int(s["input_ids"].shape[0]) for s in samples]
+            batch.update(
+                content_tokens=sum(seq_lens),
+                supervised_tokens=sum(int((s["labels"][1:] != s["ignore_index"]).sum()) for s in samples),
+                seq_max_len=max(seq_lens),
+                sum_len_sq=sum(length * length for length in seq_lens),
+            )
+            # Leave attended_token_pairs unset: the callback's dense-row
+            # fallback is a reference, not measured varlen kernel work.
         # Resume meta (streaming source has no position -> zeros), length-B.
         batch["sample_worker_id"] = torch.tensor([worker_id] * batch_size)
         batch["sample_epoch"] = torch.tensor([0] * batch_size)

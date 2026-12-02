@@ -42,6 +42,8 @@ export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
 export TRANSFORMERS_OFFLINE="${TRANSFORMERS_OFFLINE:-1}"
 # 禁止 Datasets 联网加载数据集。
 export HF_DATASETS_OFFLINE="${HF_DATASETS_OFFLINE:-1}"
+# 延迟图片解码至 VLMProcessor，避免新版 Datasets filter 重复编码图片。
+export LLAVA_OV_DEFER_IMAGE_DECODE="${LLAVA_OV_DEFER_IMAGE_DECODE:-1}"
 
 # 启用 CPU 视觉位置索引、Index Put 和 DeepStack Index Add 优化。
 export COSMOS_QWEN3VL_VISUAL_INDEX="${COSMOS_QWEN3VL_VISUAL_INDEX:-1}"
@@ -85,6 +87,13 @@ export LLAVA_OV_MAX_TOKENS="${LLAVA_OV_MAX_TOKENS:-131072}"
 export LLAVA_OV_POOL_SIZE="${LLAVA_OV_POOL_SIZE:-128}"
 # 性能回调预热步数，沿用长程实验的 5。
 export LLAVA_OV_PERF_HIT_THRES="${LLAVA_OV_PERF_HIT_THRES:-5}"
+# 在 CPU Collator 中统计有效 Token 等元数据，避免吞吐回调的设备同步，本脚本默认开启。
+export LLAVA_OV_CPU_TELEMETRY="${LLAVA_OV_CPU_TELEMETRY:-1}"
+case "$LLAVA_OV_CPU_TELEMETRY" in
+    0) LLAVA_OV_CPU_TELEMETRY_BOOL=false ;;
+    1) LLAVA_OV_CPU_TELEMETRY_BOOL=true ;;
+    *) echo "ERROR: LLAVA_OV_CPU_TELEMETRY must be 0 or 1" >&2; exit 1 ;;
+esac
 # 是否跳过最终 Checkpoint 保存，正常训练默认保留，纯性能实验可设为 1。
 export COSMOS_SKIP_FINAL_CHECKPOINT="${COSMOS_SKIP_FINAL_CHECKPOINT:-0}"
 # ================== 环境变量配置结束 ==================
@@ -95,6 +104,7 @@ TAIL_OVERRIDES=(
     "dataloader_train.batcher.max_batch_size=$LLAVA_OV_MAX_BATCH_SIZE"
     "dataloader_train.batcher.max_tokens=$LLAVA_OV_MAX_TOKENS"
     "dataloader_train.batcher.pool_size=$LLAVA_OV_POOL_SIZE"
+    "dataloader_train.collator.cpu_telemetry=$LLAVA_OV_CPU_TELEMETRY_BOOL"
     "trainer.callbacks.iter_speed.hit_thres=$LLAVA_OV_PERF_HIT_THRES"
     "trainer.callbacks.vlm_tokens_per_sec.hit_thres=$LLAVA_OV_PERF_HIT_THRES"
     # P800 XPU runtime does not support cudaHostRegister used by DCP async pinned-memory staging
