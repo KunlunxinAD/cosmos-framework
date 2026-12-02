@@ -528,7 +528,11 @@ class HFModel(nn.Module):
             if os.environ.get("COSMOS_FRAMEWORK_BATCH_VISION_ATTENTION", "1") not in {"0", "false", "no"}:
                 from cosmos_framework.utils.generator.monkey_patch import patch_qwen3_vl_vision_attention
 
-                patch_qwen3_vl_vision_attention(self.model.model)
+                patch_qwen3_vl_vision_attention(
+                    self.model.model,
+                    use_eager_vision_rope=perf_flag_enabled("COSMOS_QWEN3VL_VISION_ROPE_EAGER"),
+                    use_host_cu_seqlens=perf_flag_enabled("COSMOS_QWEN3VL_VISION_HOST_CU_SEQLENS"),
+                )
 
         if torch.are_deterministic_algorithms_enabled():
             from cosmos_framework.utils.generator.monkey_patch import patch_siglip2_pos_embed_antialias_off

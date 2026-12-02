@@ -21,7 +21,7 @@ from cosmos_framework.data.generator.dataflow.base import (
     RawItemProcessor,
     SampleBatcher,
 )
-from cosmos_framework.data.generator.dataflow.batchers import SimpleBatcher
+from cosmos_framework.data.generator.dataflow.batchers import PoolPackingBatcher, SimpleBatcher
 from cosmos_framework.data.generator.dataflow.collators import DefaultBatchCollator
 from cosmos_framework.utils import log
 
@@ -38,6 +38,7 @@ class _DataflowIterableDataset(torch.utils.data.IterableDataset):
         dp_rank: int,
         dp_world_size: int,
         processing_threads: int,
+        exact_map_resume: bool = False,
     ):
         super().__init__()
         self._distributor = distributor
@@ -47,10 +48,15 @@ class _DataflowIterableDataset(torch.utils.data.IterableDataset):
         self._dp_rank = dp_rank
         self._dp_world_size = dp_world_size
         self._processing_threads = processing_threads
+        self._exact_map_resume = exact_map_resume
+        self._first_worker = 0
 
     def __iter__(self):
         info = torch.utils.data.get_worker_info()
         worker_id, num_workers = (info.id, info.num_workers) if info else (0, 1)
+        # A new DataLoader dispatches to physical worker 0 first. Rotate the
+        # logical shards to continue the original ordered dispatch on resume.
+        worker_id = (worker_id + self._first_worker) % num_workers
         raw = self._distributor.stream(self._dp_rank, self._dp_world_size, worker_id, num_workers)
 
         def _process_one(item):
@@ -97,7 +103,11 @@ class _DataflowIterableDataset(torch.utils.data.IterableDataset):
                 # A reordering batcher can leave lower positions buffered when
                 # yielding a multi-sample group. Preserve the existing strict
                 # rejection for that unsupported resume combination.
-                if len(group) > 1 and not self._batcher.preserves_source_order:
+                if (
+                    len(group) > 1
+                    and not self._batcher.preserves_source_order
+                    and self._exact_map_resume
+                ):
                     contiguous = min(epochs) == cursor_epoch and sorted(positions) == list(
                         range(min(positions), cursor_pos + 1)
                     )
@@ -143,6 +153,7 @@ class CosmosDataLoader(torch.utils.data.DataLoader):
         multiprocessing_context: str | None = None,
         processing_threads: int = 1,
         parallel_dims=None,
+        exact_map_resume: bool = False,
     ):
         if batch_size is not None and batcher is not None:
             raise ValueError(
@@ -191,9 +202,21 @@ class CosmosDataLoader(torch.utils.data.DataLoader):
             dp_rank=dp_rank,
             dp_world_size=dp_world_size,
             processing_threads=processing_threads,
+            exact_map_resume=exact_map_resume,
         )
 
         from cosmos_framework.data.generator.dataflow.distributors import MapDistributor
+
+        self._exact_map_resume = exact_map_resume
+        if exact_map_resume:
+            if not isinstance(distributor, MapDistributor):
+                raise ValueError("Exact map resume requires MapDistributor")
+            if not batcher.preserves_source_order and not (
+                isinstance(batcher, PoolPackingBatcher) and batcher.max_batch_size == 1
+            ):
+                raise ValueError("Exact map resume requires ordered batches (pool packing: max_batch_size=1)")
+            if len(distributor) < dp_world_size * max(1, num_workers):
+                raise ValueError("Exact map resume requires at least one sample per DP rank/worker shard")
 
         if isinstance(distributor, MapDistributor) and num_workers > 0 and not persistent_workers:
             log.info(
@@ -219,7 +242,14 @@ class CosmosDataLoader(torch.utils.data.DataLoader):
             loader_kwargs["prefetch_factor"] = prefetch_factor
         if num_workers > 0 and multiprocessing_context is not None:
             loader_kwargs["multiprocessing_context"] = multiprocessing_context
+        if exact_map_resume:
+            # Iterator creation must not advance the restored model's CPU RNG.
+            loader_kwargs["generator"] = torch.Generator().manual_seed(0)
         super().__init__(dataset, batch_size=None, **loader_kwargs)
+
+    def set_start_iteration(self, iteration: int) -> None:
+        if self._exact_map_resume:
+            self.dataset._first_worker = iteration % max(1, self.num_workers)
 
 
 class JointCosmosDataLoader:

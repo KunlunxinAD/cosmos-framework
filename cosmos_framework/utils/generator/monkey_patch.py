@@ -403,7 +403,12 @@ def patch_qwen3_vl_forward(model, *, use_visual_index: bool = False):
     )
 
 
-def patch_qwen3_vl_vision_attention(model) -> int:
+def patch_qwen3_vl_vision_attention(
+    model,
+    *,
+    use_eager_vision_rope: bool = False,
+    use_host_cu_seqlens: bool = False,
+) -> int:
     """Batch the vision tower's equal-length attention chunks into one call.
 
     Upstream ``Qwen3VLVisionAttention.forward`` reserves its packed path for
@@ -435,10 +440,20 @@ def patch_qwen3_vl_vision_attention(model) -> int:
     Returns the number of attention modules patched.
     """
     from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
+    from transformers.models.qwen3_vl import modeling_qwen3_vl as qwen3_vl_module
     from transformers.models.qwen3_vl.modeling_qwen3_vl import (
         apply_rotary_pos_emb_vision,
         eager_attention_forward,
     )
+
+    rope_fn = apply_rotary_pos_emb_vision
+    if use_eager_vision_rope:
+        rope_fn = getattr(qwen3_vl_module, "__origin_apply_rotary_pos_emb_vision", None)
+        if rope_fn is None:
+            raise RuntimeError(
+                "Vision Eager RoPE requested, but XMLIR did not preserve the original "
+                "apply_rotary_pos_emb_vision"
+            )
 
     def batched_forward(
         self,
@@ -452,7 +467,7 @@ def patch_qwen3_vl_vision_attention(model) -> int:
             self.qkv(hidden_states).reshape(seq_length, 3, self.num_heads, -1).permute(1, 0, 2, 3).unbind(0)
         )
         cos, sin = position_embeddings
-        query_states, key_states = apply_rotary_pos_emb_vision(query_states, key_states, cos, sin)
+        query_states, key_states = rope_fn(query_states, key_states, cos, sin)
 
         query_states = query_states.transpose(0, 1).unsqueeze(0)
         key_states = key_states.transpose(0, 1).unsqueeze(0)
@@ -462,9 +477,17 @@ def patch_qwen3_vl_vision_attention(model) -> int:
         if self.config._attn_implementation != "eager":
             attention_interface = ALL_ATTENTION_FUNCTIONS[self.config._attn_implementation]
 
-        lengths = cu_seqlens[1:] - cu_seqlens[:-1]
-        chunk = int(lengths[0])
-        uniform = bool(torch.all(lengths == lengths[0]))
+        cu_seqlens_host = kwargs.pop("cu_seqlens_host", None)
+        if cu_seqlens_host is not None:
+            lengths = cu_seqlens_host[1:] - cu_seqlens_host[:-1]
+            chunk = int(lengths[0])
+            uniform = bool((lengths == lengths[0]).all())
+            split_sizes = lengths.tolist()
+        else:
+            lengths = cu_seqlens[1:] - cu_seqlens[:-1]
+            chunk = int(lengths[0])
+            uniform = bool(torch.all(lengths == lengths[0]))
+            split_sizes = lengths.tolist()
 
         if uniform and chunk > 0:
             # [1, heads, chunks * chunk, dim] -> [chunks, heads, chunk, dim]. The chunk
@@ -489,7 +512,7 @@ def patch_qwen3_vl_vision_attention(model) -> int:
             attn_output = attn_output.reshape(chunks * chunk, self.num_heads, -1)
         else:
             splits = [
-                torch.split(tensor, lengths.tolist(), dim=2) for tensor in (query_states, key_states, value_states)
+                torch.split(tensor, split_sizes, dim=2) for tensor in (query_states, key_states, value_states)
             ]
             attn_outputs = [
                 attention_interface(
@@ -510,12 +533,33 @@ def patch_qwen3_vl_vision_attention(model) -> int:
         attn_output = attn_output.reshape(seq_length, -1).contiguous()
         return self.proj(attn_output)
 
+    def _wrap_tower_forward(tower_forward):
+        def patched_vision_tower_forward(hidden_states, grid_thw, **kwargs):
+            if use_host_cu_seqlens:
+                grid_cpu = grid_thw.cpu()
+                lengths = torch.repeat_interleave(
+                    grid_cpu[:, 1] * grid_cpu[:, 2], grid_cpu[:, 0]
+                )
+                kwargs["cu_seqlens_host"] = torch.nn.functional.pad(
+                    lengths.cumsum(0, dtype=torch.int32), (1, 0), value=0
+                )
+            return tower_forward(hidden_states, grid_thw, **kwargs)
+
+        return patched_vision_tower_forward
+
     patched = 0
     for module in model.modules():
         if type(module).__name__ == "Qwen3VLVisionAttention":
             module.forward = batched_forward.__get__(module, type(module))
             patched += 1
-    log.critical(f"Patched {patched} Qwen3VLVisionAttention module(s) to batch equal-length chunks")
+        elif type(module).__name__ == "Qwen3VLVisionModel" and use_host_cu_seqlens:
+            if not getattr(module, "_llava_host_cu_seqlens_patched", False):
+                module.forward = _wrap_tower_forward(module.forward)
+                module._llava_host_cu_seqlens_patched = True
+    log.critical(
+        f"Patched {patched} Qwen3VLVisionAttention module(s) to batch equal-length chunks "
+        f"(host_cu_seqlens={use_host_cu_seqlens}, eager_rope={use_eager_vision_rope})"
+    )
     return patched
 
 
