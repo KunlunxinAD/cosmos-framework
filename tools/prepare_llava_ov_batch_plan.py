@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: OpenMDW-1.1
 """Prepare a local LLaVA-OV batch plan once, before torchrun.
 
 Stdout contains only the absolute index path; progress goes to stderr.

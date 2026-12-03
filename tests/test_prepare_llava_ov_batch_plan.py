@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: OpenMDW-1.1
 """CPU-only tests for the optional pre-torchrun LLaVA-OV index preparation."""
 from concurrent.futures import ThreadPoolExecutor
 import json
