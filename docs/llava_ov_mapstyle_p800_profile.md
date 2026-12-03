@@ -97,12 +97,12 @@ bash tools/profile_llava_mapstyle_p800.sh newstack_2.08
 
 ### 4.1 阶段切分（XPUTX Range，8 rank × 4 step）
 
-| 阶段 | 占 range 总时长 | 总时长 | 次数 |
-|---|---:|---:|---:|
-| backward | **77.34%** | 1219.06 s | 32 |
-| forward | **22.50%** | 354.63 s | 32 |
-| optimizer_step | 0.16% | 2.51 s | 32 |
-| dataloading | 0.01% | 0.09 s | 32 |
+| 阶段           | 占 range 总时长 |    总时长 | 次数 |
+| -------------- | --------------: | --------: | ---: |
+| backward       |      **77.34%** | 1219.06 s |   32 |
+| forward        |      **22.50%** |  354.63 s |   32 |
+| optimizer_step |           0.16% |    2.51 s |   32 |
+| dataloading    |           0.01% |    0.09 s |   32 |
 
 `NVTX_SYNC=0`，range 是 CPU 侧边界；backward 约为 forward 的 3.44 倍，
 与 recipe 的 `activation_checkpointing.mode=full`（反向重算前向）一致。
@@ -110,20 +110,20 @@ dataloading 可忽略。
 
 ### 4.2 设备 kernel 分类（8 卡合计，4 个 active step）
 
-| 类别 | 占比 | 总时长 | 说明 |
-|---|---:|---:|---|
-| cluster_unnamed | **57.57%** | 1824.78 s | 未符号化的 cluster 核，GEMM/conv 主体 |
-| strided_copy | 8.20% | 259.82 s | FSDP all-gather copy-out / mRoPE 切片 |
-| layout/cast | 7.05% | 223.47 s | `chunk_cat_cast`、`transpose_0213`、`cluster_cast` |
-| gemm(xblas) | 4.67% | 147.89 s | 已符号化的 `xblas fc_bf16` |
-| elementwise | 4.12% | 130.66 s | `tensor_calc_basic` 等 |
-| reduce_scatter | 3.56% | 112.88 s | XCCL 梯度归约 |
-| all_gather | 3.19% | 101.01 s | FSDP 参数 all-gather |
-| norm | 2.79% | 88.38 s | RMSNorm 前后向 |
-| broadcast/other-comm | 1.80% | 56.99 s | |
-| attention | 1.21% | 38.25 s | 显式 attention 名称；SDPA 主体可能落在 cluster |
-| rope | 0.57% | 18.15 s | |
-| other | 5.16% | 163.52 s | |
+| 类别                 |       占比 |    总时长 | 说明                                               |
+| -------------------- | ---------: | --------: | -------------------------------------------------- |
+| cluster_unnamed      | **57.57%** | 1824.78 s | 未符号化的 cluster 核，GEMM/conv 主体              |
+| strided_copy         |      8.20% |  259.82 s | FSDP all-gather copy-out / mRoPE 切片              |
+| layout/cast          |      7.05% |  223.47 s | `chunk_cat_cast`、`transpose_0213`、`cluster_cast` |
+| gemm(xblas)          |      4.67% |  147.89 s | 已符号化的 `xblas fc_bf16`                         |
+| elementwise          |      4.12% |  130.66 s | `tensor_calc_basic` 等                             |
+| reduce_scatter       |      3.56% |  112.88 s | XCCL 梯度归约                                      |
+| all_gather           |      3.19% |  101.01 s | FSDP 参数 all-gather                               |
+| norm                 |      2.79% |   88.38 s | RMSNorm 前后向                                     |
+| broadcast/other-comm |      1.80% |   56.99 s |                                                    |
+| attention            |      1.21% |   38.25 s | 显式 attention 名称；SDPA 主体可能落在 cluster     |
+| rope                 |      0.57% |   18.15 s |                                                    |
+| other                |      5.16% |  163.52 s |                                                    |
 
 汇总：
 
@@ -148,17 +148,17 @@ P800 数据为历史基线配置。A800 的 `rank0_trace.json.gz` 用
 55.7/18.5/17.9/4.4/3.5；差异来自 layout/copy 与 elementwise 的归并方式，
 不超过 4 pp。
 
-| 指标 | P800（XProfiler） | A800（torch.profiler） |
-|---|---:|---:|
-| 正式基线 | 4.604 s/step | 1.245 s/step |
+| 指标             |    P800（XProfiler） |   A800（torch.profiler） |
+| ---------------- | -------------------: | -----------------------: |
+| 正式基线         |         4.604 s/step |             1.245 s/step |
 | 采集时 step 墙钟 | ~54 s（开销 ~11.7×） | 0.92–0.99 s（开销 ~10%） |
-| 设备忙/占用 | 98.77% busy | 83.9–89.3% busy |
-| 通信占比 | **约 8.55%** kernel | **54.83%** (NCCL) |
-| 矩阵/GEMM | **约 62.24%** | 18.21% |
-| 布局/搬运 | 约 15.25% | 13.93% |
-| elementwise/norm | 6.91%（4.12 + 2.79） | 4.56% |
-| attention | 1.21% | 3.05% |
-| optimizer | 0.16%（range） | 4.68% |
+| 设备忙/占用      |          98.77% busy |          83.9–89.3% busy |
+| 通信占比         |  **约 8.55%** kernel |        **54.83%** (NCCL) |
+| 矩阵/GEMM        |        **约 62.24%** |                   18.21% |
+| 布局/搬运        |            约 15.25% |                   13.93% |
+| elementwise/norm | 6.91%（4.12 + 2.79） |                    4.56% |
+| attention        |                1.21% |                    3.05% |
+| optimizer        |       0.16%（range） |                    4.68% |
 
 解读（需带 §5 的口径限制）：
 
@@ -214,10 +214,10 @@ sdnn 0.36%。时间模式只给硬件引擎聚合，不给 per-kernel/NCCL 分�
 
 同数据、同 seed、24 步，仅 `model.config.policy.attn_implementation` 不同：
 
-| 配置 | s/step | samples/s | 峰值 GiB | loss vs sdpa |
-|---|---:|---:|---:|---|
-| sdpa（基线） | 4.604 | 1.737 | 23.59 | n/a |
-| cosmos | 4.545 | 1.760 | 23.59 | mean \|Δ\| 0.0087，max 0.063 |
+| 配置         | s/step | samples/s | 峰值 GiB | loss vs sdpa                 |
+| ------------ | -----: | --------: | -------: | ---------------------------- |
+| sdpa（基线） |  4.604 |     1.737 |    23.59 | n/a                          |
+| cosmos       |  4.545 |     1.760 |    23.59 | mean \|Δ\| 0.0087，max 0.063 |
 
 约 -1.3%，在 run-to-run 噪声内；且逐 rank loss 轨迹已偏离。不作为 drop-in
 优化，保留 sdpa 基线。
@@ -226,12 +226,12 @@ sdnn 0.36%。时间模式只给硬件引擎聚合，不给 per-kernel/NCCL 分�
 
 24 步、取 step 9–24；同数据/seed；逐 rank loss 与基线比较：
 
-| 配置 | s/step | samples/s | 峰值 GiB | 相对基线 | loss 差 |
-|---|---:|---:|---:|---:|---:|
-| full AC + sharded（基线） | 4.604 | 1.737 | 23.59 | n/a | n/a |
-| AC=none | 4.200 | 1.905 | 43.41 | -8.8% / +9.6% | 0.0 |
-| `FSDP_NOSHARD_ALL=1` + full AC | 3.891 | 2.056 | 34.66 | -15.5% / +18.4% | 0.0 |
-| `FSDP_NOSHARD_ALL=1` + AC=none | **3.484** | **2.296** | 57.01 | **-24.3% / +32.2%** | 0.0 |
+| 配置                           |    s/step | samples/s | 峰值 GiB |            相对基线 | loss 差 |
+| ------------------------------ | --------: | --------: | -------: | ------------------: | ------: |
+| full AC + sharded（基线）      |     4.604 |     1.737 |    23.59 |                 n/a |     n/a |
+| AC=none                        |     4.200 |     1.905 |    43.41 |       -8.8% / +9.6% |     0.0 |
+| `FSDP_NOSHARD_ALL=1` + full AC |     3.891 |     2.056 |    34.66 |     -15.5% / +18.4% |     0.0 |
+| `FSDP_NOSHARD_ALL=1` + AC=none | **3.484** | **2.296** |    57.01 | **-24.3% / +32.2%** |     0.0 |
 
 - `FSDP_NOSHARD_ALL=1` 让 FSDP unit 在 forward 后不 reshard，跳过 backward
   的 re-all-gather（日志 `released=64`），数学中性；代价是每 rank 保留一份
@@ -296,14 +296,14 @@ sdnn 0.36%。时间模式只给硬件引擎聚合，不给 per-kernel/NCCL 分�
 不在 kernel 时间里；`NOSHARD_ALL + AC=none` 之后梯度 reduce-scatter 才是主
 瓶颈。隔离 A/B（24 步、step 9–24）：
 
-| 配置 | s/step | loss |
-|---|---:|---:|
-| 上一版默认（vision 三件套） | 3.376–3.377 | n/a |
-| + fast RMS + BKCL 8（FP32 reduce，上一版默认） | 2.928–2.931 | 0.0 |
-| + `fsdp_reduce_dtype=bfloat16` | 2.566–2.572 | mean 0.0054 / max 0.054 |
-| 上述 + fast RMS + BKCL 8 | 2.130–2.132 | 同上 |
-| 上述 + `XBLAS_GEMM_COMPUTE_TYPE=bf16` | 2.083–2.085 | 24 步 mean 0.0046 / max 0.0339 |
-| 上述 500 步一个 epoch（当前默认） | **2.079** | 500 步 MAE 0.0022 / max 0.0270 |
+| 配置                                           |      s/step |                           loss |
+| ---------------------------------------------- | ----------: | -----------------------------: |
+| 上一版默认（vision 三件套）                    | 3.376–3.377 |                            n/a |
+| + fast RMS + BKCL 8（FP32 reduce，上一版默认） | 2.928–2.931 |                            0.0 |
+| + `fsdp_reduce_dtype=bfloat16`                 | 2.566–2.572 |        mean 0.0054 / max 0.054 |
+| 上述 + fast RMS + BKCL 8                       | 2.130–2.132 |                           同上 |
+| 上述 + `XBLAS_GEMM_COMPUTE_TYPE=bf16`          | 2.083–2.085 | 24 步 mean 0.0046 / max 0.0339 |
+| 上述 500 步一个 epoch（当前默认）              |   **2.079** | 500 步 MAE 0.0022 / max 0.0270 |
 
 `BKCL_MAX_CLUSTERS=16` init 失败，`BKCL_PCIE_TOPO=1`/XFA/AdamW 无收益；
 `torch.compile` 被 XMLIR 的 `empty_decorator` 包装阻断。500 步 epoch 验证
@@ -318,15 +318,15 @@ sdnn 0.36%。时间模式只给硬件引擎聚合，不给 per-kernel/NCCL 分�
 
 内核分类（8 卡总 22.75 s）：
 
-| 类别 | 占比 | 说明 |
-|---|---:|---|
-| communication | **43.06%** | all_gather 22.59%（238 次，约 20/step）、reduce_scatter 18.51%（64 次）、all_reduce 1.44% |
-| gemm(xblas) | 17.80% | |
-| other | 12.97% | |
-| elementwise | 10.92% | |
-| strided_copy + layout/cast | 8.87% | |
-| norm | 4.09% | |
-| attention + rope | 2.30% | |
+| 类别                       |       占比 | 说明                                                                                      |
+| -------------------------- | ---------: | ----------------------------------------------------------------------------------------- |
+| communication              | **43.06%** | all_gather 22.59%（238 次，约 20/step）、reduce_scatter 18.51%（64 次）、all_reduce 1.44% |
+| gemm(xblas)                |     17.80% |                                                                                           |
+| other                      |     12.97% |                                                                                           |
+| elementwise                |     10.92% |                                                                                           |
+| strided_copy + layout/cast |      8.87% |                                                                                           |
+| norm                       |      4.09% |                                                                                           |
+| attention + rope           |      2.30% |                                                                                           |
 
 - 设备平均 busy 仅 **36%**（span 7.71 s，busy 2.7 s/卡）；host launch 约 9.4 万次/rank，
   mean gap 81 µs、p99 411 µs、max 137 ms。说明通信/等待仍占大头。

@@ -65,6 +65,7 @@ from cosmos_framework.data.generator.processors import build_processor
 from cosmos_framework.utils.reasoner.constant import IGNORE_INDEX
 from cosmos_framework.configs.base.reasoner.experiment.dataflow_roles import VLMProcessor, VLMCollator
 from cosmos_framework.callbacks.cosmos_dataloader_state import CosmosDataLoaderStateCallback
+from cosmos_framework.configs.base.reasoner.experiment.llava_ov_batch_plan import build_llava_ov_dataloader
 from cosmos_framework.callbacks.llava_mapstyle_probe import LLaVAMapstyleProbe
 
 cs = ConfigStore.instance()
@@ -106,7 +107,9 @@ def get_llava_ov_streaming(
 
     Returns:
         A streaming ``datasets.IterableDataset`` whose items have keys:
-        ``id``, ``image`` (PIL.Image), ``conversations`` (ShareGPT format).
+        ``id``, ``image``, ``conversations`` (ShareGPT format).
+        With LLAVA_OV_DEFER_IMAGE_DECODE=1, images remain encoded until
+        VLMProcessor decodes the selected samples.
     """
     try:
         from datasets import load_dataset
@@ -129,6 +132,17 @@ def get_llava_ov_streaming(
             split=split,
             streaming=True,
         )
+    # Opt-in: newer HF Datasets versions can decode PIL images and encode them
+    # back into Arrow during filter(), even for rows later discarded by the
+    # distributor. Keep encoded images until VLMProcessor._decode_image.
+    if os.environ.get("LLAVA_OV_DEFER_IMAGE_DECODE", "0") == "1":
+        from datasets import Image as HFImage
+
+        image_feature = (ds.features or {}).get("image")
+        if isinstance(image_feature, HFImage):
+            image_feature = copy.copy(image_feature)
+            image_feature.decode = False
+            ds = ds.cast_column("image", image_feature)
     # Pre-filter to remove records without an image or conversations so
     # sft_process_sample never receives unparseable samples (the packing
     # engine does not tolerate None returns from the processor).
@@ -243,7 +257,7 @@ pre_exp012_llava_ov = LazyDict(
         # pointing at lmms-lab/LLaVA-OneVision-Data streamed from HuggingFace Hub,
         # wired through the four-role dataflow (IterableDistributor, VLMProcessor,
         # PoolPackingBatcher, VLMCollator).
-        dataloader_train=L(CosmosDataLoader)(
+        dataloader_train=L(build_llava_ov_dataloader)(
             distributor=L(IterableDistributor)(
                 iterable=L(get_llava_ov_streaming)(subset="ai2d(gpt4v)", split="train"),
             ),
@@ -260,8 +274,10 @@ pre_exp012_llava_ov = LazyDict(
             batcher=L(PoolPackingBatcher)(
                 max_tokens=16000, pool_size=16, max_batch_size=1, long_threshold=6400,
             ),
-            collator=L(VLMCollator)(),
+            collator=L(VLMCollator)(cpu_telemetry=False),
             num_workers=2,
+            plan_grad_accum_iter="${trainer.grad_accum_iter}",
+            plan_context_parallel_shard_degree="${model.config.parallelism.context_parallel_shard_degree}",
         ),
         dataloader_val=None,
         # Suppress S3 uploads in callbacks (iter_speed.save_s3, param_count.save_s3,
