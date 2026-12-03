@@ -36,6 +36,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import torch
+from omegaconf import OmegaConf
 
 from cosmos_framework.model._base import ImaginaireModel
 from cosmos_framework.utils import log
@@ -70,7 +71,7 @@ class CosmosDataLoaderStateCallback(Callback):
 
     checkpoint_component: str = "dataloader"
 
-    def __init__(self, name: str = "", distributor_type: str | None = None) -> None:
+    def __init__(self, name: str = "", distributor_type: str | None = None, require_exact_resume: bool = False) -> None:
         # distributor_type is accepted but unused — it exists only so that Hydra
         # struct-merging over the legacy DataLoaderStateCallback entry (which
         # carries distributor_type="${data_setting.distributor_type}") does not
@@ -79,6 +80,20 @@ class CosmosDataLoaderStateCallback(Callback):
         self.name = name
         self.config: Any = None
         self.state: dict[int, _WorkerState] = {}
+        self.require_exact_resume = require_exact_resume
+
+    def on_train_start(self, model: ImaginaireModel, iteration: int = 0) -> None:
+        if not self.require_exact_resume or self.config is None:
+            return
+        dims = model.parallel_dims
+        if dims.cp_enabled or dims.cfgp_enabled or dims.dp_replicate_enabled:
+            raise ValueError("This exact map resume recipe requires pure FSDP without CP/CFGP/replication")
+        if torch.are_deterministic_algorithms_enabled() and iteration:
+            raise ValueError("The trainer's deterministic-mode reseed would overwrite restored RNG state")
+        workers = max(1, int(self.config.dataloader_train.num_workers))
+        fetches = iteration * self.config.trainer.grad_accum_iter
+        if set(self.state) != set(range(min(workers, fetches))):
+            raise ValueError(f"Missing or incompatible map loader state at iteration {iteration}")
 
     @property
     def _env_prefix(self) -> str:
@@ -124,14 +139,44 @@ class CosmosDataLoaderStateCallback(Callback):
     def has_checkpoint_state(self) -> bool:
         return True
 
-    def state_dict(self) -> dict[int, dict[str, int]]:
-        result: dict[int, dict[str, int]] = {}
+    def _resume_config(self) -> dict:
+        loader = self.config.dataloader_train
+        dist = torch.distributed
+
+        def stable(value):
+            if OmegaConf.is_config(value):
+                value = OmegaConf.to_container(value, resolve=True)
+            if isinstance(value, dict):
+                return {key: stable(item) for key, item in value.items()}
+            if isinstance(value, list):
+                return [stable(item) for item in value]
+            if callable(value):
+                return f"{value.__module__}.{value.__qualname__}"
+            return value
+
+        return {
+            "world_size": dist.get_world_size() if dist.is_initialized() else 1,
+            "workers": int(loader.num_workers),
+            "grad_accum": self.config.trainer.grad_accum_iter,
+            "distributor": stable(loader.distributor),
+            "batcher": stable(loader.batcher),
+            "processor": stable(loader.processor),
+            "backbone": self.config.model.config.policy.backbone.model_name,
+        }
+
+    def state_dict(self) -> dict:
+        result: dict = {}
         for worker_id, s in self.state.items():
             result[worker_id] = {"epoch": s.epoch, "index": s.index}
             log.info(f"Saved CosmosDataLoader state for worker {worker_id}: epoch={s.epoch}, index={s.index}")
+        if self.require_exact_resume and self.config is not None:
+            result["resume_config"] = self._resume_config()
         return result
 
-    def load_state_dict(self, state_dict: dict[int, dict[str, int]]) -> None:
+    def load_state_dict(self, state_dict: dict) -> None:
+        if self.require_exact_resume and self.config is not None:
+            if state_dict.get("resume_config") != self._resume_config():
+                raise ValueError("Map loader checkpoint configuration does not match this run")
         if not state_dict:
             log.info("No CosmosDataLoader state found in checkpoint")
             return
@@ -139,6 +184,8 @@ class CosmosDataLoaderStateCallback(Callback):
         pfx = self._env_prefix
         self.state = {}
         for worker_id, per_worker in state_dict.items():
+            if worker_id == "resume_config":
+                continue
             epoch = per_worker["epoch"]
             index = per_worker["index"]
             self.state[worker_id] = _WorkerState(epoch=epoch, index=index)

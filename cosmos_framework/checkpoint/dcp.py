@@ -1281,6 +1281,10 @@ class DistributedCheckpointer(AbstractCheckpointer):
                     planner=save_planner,
                 )
 
+        # Loader state is written independently by each rank, unlike DCP's
+        # collective tensor saves. Publish latest only after all rank files exist.
+        if "dataloader" in to_save_dict:
+            dist.barrier()
         if distributed.is_rank0():
             log.info(f"Saving last checkpoint file {checkpoint_file}")
             self._write_latest_checkpoint_file(checkpoint_file)

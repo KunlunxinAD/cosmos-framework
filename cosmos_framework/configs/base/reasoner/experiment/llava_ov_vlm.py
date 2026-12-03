@@ -65,6 +65,7 @@ from cosmos_framework.data.generator.processors import build_processor
 from cosmos_framework.utils.reasoner.constant import IGNORE_INDEX
 from cosmos_framework.configs.base.reasoner.experiment.dataflow_roles import VLMProcessor, VLMCollator
 from cosmos_framework.callbacks.cosmos_dataloader_state import CosmosDataLoaderStateCallback
+from cosmos_framework.callbacks.llava_mapstyle_probe import LLaVAMapstyleProbe
 
 cs = ConfigStore.instance()
 
@@ -164,7 +165,7 @@ def get_llava_ov_map(
     Returns:
         A ``datasets.Dataset`` (map-style) with columns from LLaVA-OV.
     """
-    from datasets import load_dataset
+    from datasets import Image, load_dataset
 
     local_dir = os.environ.get("LLAVA_OV_LOCAL_DATA_DIR", "").strip()
     if local_dir:
@@ -172,6 +173,8 @@ def get_llava_ov_map(
         ds = load_dataset("parquet", data_files={split: parquet_files}, split=split, streaming=False)
     else:
         ds = load_dataset("lmms-lab/LLaVA-OneVision-Data", name=subset, split=split, streaming=False)
+    # Keep encoded images until VLMProcessor runs in the loader worker.
+    ds = ds.cast_column("image", Image(decode=False))
     ds = ds.filter(lambda x: x.get("image") is not None and len(x.get("conversations") or []) >= 2)
     if n is not None and n < len(ds):
         ds = ds.select(range(n))
@@ -286,16 +289,18 @@ cs.store(
 # index) checkpoint/resume. It therefore also: wires the dataloader_state
 # CosmosDataLoaderStateCallback (sets COSMOS_DL_STATE_* env vars on resume so
 # MapDistributor fast-forwards), enables checkpoint saving (save_iter=100), and
-# uses num_workers=0 to keep worker bookkeeping simple. Every other block is
-# reused verbatim from pre_exp012_llava_ov.
+# opts into exact worker dispatch on resume. The general recipe defaults to
+# num_workers=0; the P800 launcher uses two workers per rank. Every other block
+# is reused verbatim from pre_exp012_llava_ov.
 # ---------------------------------------------------------------------------
 pre_exp012_llava_ov_mapstyle_dataloader = copy.deepcopy(pre_exp012_llava_ov)
 pre_exp012_llava_ov_mapstyle_dataloader.job.name = (
     "pre_exp012_llava_ov_mapstyle_dataloader_${now:%Y-%m-%d}_${now:%H-%M-%S}"
 )
-pre_exp012_llava_ov_mapstyle_dataloader.trainer.callbacks = dict(
-    dataloader_state=L(CosmosDataLoaderStateCallback)(),
+pre_exp012_llava_ov_mapstyle_dataloader.trainer.callbacks.dataloader_state = L(CosmosDataLoaderStateCallback)(
+    require_exact_resume=True,
 )
+pre_exp012_llava_ov_mapstyle_dataloader.trainer.callbacks.mapstyle_probe = L(LLaVAMapstyleProbe)()
 pre_exp012_llava_ov_mapstyle_dataloader.checkpoint.save_iter = 100
 pre_exp012_llava_ov_mapstyle_dataloader.dataloader_train = L(CosmosDataLoader)(
     distributor=L(MapDistributor)(
@@ -316,6 +321,7 @@ pre_exp012_llava_ov_mapstyle_dataloader.dataloader_train = L(CosmosDataLoader)(
     ),
     collator=L(VLMCollator)(),
     num_workers=0,
+    exact_map_resume=True,
 )
 
 cs.store(

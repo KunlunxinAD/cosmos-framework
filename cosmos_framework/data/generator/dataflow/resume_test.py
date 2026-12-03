@@ -6,8 +6,10 @@ CosmosDataLoaderStateCallback. Single process, num_workers=0."""
 
 from __future__ import annotations
 
+import os
 import threading
 from itertools import islice
+from types import SimpleNamespace
 
 import pytest
 import torch
@@ -18,6 +20,7 @@ from cosmos_framework.data.generator.dataflow import (
     CosmosDataLoader,
     IdentityProcessor,
     MapDistributor,
+    PoolPackingBatcher,
     RawItemProcessor,
 )
 
@@ -30,7 +33,7 @@ class _IdDS(torch.utils.data.Dataset):
         return self._n
 
     def __getitem__(self, idx):
-        return {"id": torch.tensor(idx)}
+        return {"id": torch.tensor(idx), "input_ids": torch.tensor([idx])}
 
 
 def _build(seed=0):
@@ -62,6 +65,53 @@ def test_resume_continues_without_dup_or_skip():
     it2 = iter(loader2)  # one iterator: env-var fast-forward happens once, then continues
     resumed = [next(it2)["id"].item() for _ in range(3)]
     assert resumed == [5, 6, 7]
+
+
+@pytest.mark.parametrize("cut", [1, 3, 6, 7])
+def test_exact_map_resume_preserves_prefetched_worker_order(cut, monkeypatch):
+    def build(rank):
+        return CosmosDataLoader(
+            distributor=MapDistributor(_IdDS(12), seed=42),
+            processor=IdentityProcessor(),
+            batcher=PoolPackingBatcher(max_tokens=16, pool_size=4, max_batch_size=1),
+            parallel_dims=SimpleNamespace(dp_coord=(rank, 2)),
+            num_workers=2,
+            prefetch_factor=3,
+            exact_map_resume=True,
+        )
+
+    def trace(batch):
+        return tuple(batch[key].tolist() for key in ("id", "sample_worker_id", "sample_epoch", "sample_index"))
+
+    sample_ids = []
+    for rank in range(2):
+        loader = build(rank)
+        it = iter(loader)
+        cb = CosmosDataLoaderStateCallback()
+        prefix = []
+        for batch in islice(it, cut):
+            cb._update_state_from_batch(batch)
+            prefix.append(trace(batch))
+        tail = [trace(batch) for batch in islice(it, 8)]
+        del it, loader
+
+        with monkeypatch.context() as env:
+            # Register the keys with monkeypatch so it restores the parent
+            # environment even on failure (workers pop only their copies).
+            for worker in cb.state:
+                for field in ("EPOCH", "INDEX"):
+                    key = f"COSMOS_DL_STATE_WORKER_{worker}_{field}"
+                    env.setenv(key, os.environ.get(key, "0"))
+            CosmosDataLoaderStateCallback().load_state_dict(cb.state_dict())
+            resumed = build(rank)
+            resumed.set_start_iteration(cut)
+            rng = torch.get_rng_state()
+            actual = [trace(batch) for batch in islice(resumed, 8)]
+            del resumed
+        assert torch.equal(rng, torch.get_rng_state())
+        assert actual == tail
+        sample_ids.extend(record[0][0] for record in (prefix + actual)[:6])
+    assert sorted(sample_ids) == list(range(12))
 
 
 def test_contiguous_multisample_batches_resume_without_dup_or_skip():
