@@ -234,7 +234,14 @@ def build_llava_ov_dataloader(distributor, processor, batcher, collator, num_wor
     dp = pd.dp_coord[1] if pd is not None else (torch.distributed.get_world_size() if torch.distributed.is_initialized() else 1)
     if (dp, int(num_workers)) != (8, 2) or (dp, int(num_workers)) != (index["dp"], index["workers"]):
         raise ValueError("Batch plan currently requires DP=8 and workers=2")
-    validate_plan(index["stock"], index["planned"])
+    strategy = index.get("strategy", "step_preserving")
+    if strategy == "step_preserving":
+        validate_plan(index["stock"], index["planned"])
+    elif strategy == "fixed_global":
+        from cosmos_framework.configs.base.reasoner.experiment.llava_ov_fixed_batch_plan import validate_fixed_plan
+        validate_fixed_plan(index["stock"], index["planned"], dp, actual)
+    else:
+        raise ValueError(f"Unsupported batch plan strategy: {strategy}")
     return CosmosDataLoader(distributor=PlannedDistributor(index), processor=PlannedProcessor(processor),
                             batcher=PlannedBatcher(), collator=collator, num_workers=num_workers, **kwargs)
 
