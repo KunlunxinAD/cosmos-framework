@@ -45,18 +45,18 @@ cluster 基本是硬件约束。按 wall time 校准后，SDPA 转置约 0.1%、
 用户确认可接受的 math-changing 基线；vision/COMM_OPT 在其上叠加，loss 0.0。
 最后一行为 500 步验证后的当前默认。
 
-| 配置 | s/step | samples/s | 峰值 GiB | 相对基线 | loss 差 |
-|---|---:|---:|---:|---:|---:|
-| full AC + sharded（历史基线） | 4.604 | 1.737 | 23.59 | n/a | n/a |
-| AC=none | 4.200 | 1.905 | 43.41 | -8.8% / +9.6% | 0.0 |
-| `FSDP_NOSHARD_ALL=1` + full AC | 3.891 | 2.056 | 34.66 | -15.5% / +18.4% | 0.0 |
-| `FSDP_NOSHARD_ALL=1` + AC=none | **3.484** | **2.296** | 57.01 | **-24.3% / +32.2%** | 0.0 |
-| 上述 + `FAST_MATH=1`（中间默认） | 3.394–3.398 | 2.355 | 57.01 | -26.3% / +35.6% | mean 0.005 / max 0.028 |
-| 上述 + `COSMOS_QWEN3VL_VISUAL_INDEX=1` | 3.380–3.390 | 2.360–2.367 | 57.06 | -26.6% / +36.1% | 0.0 |
-| 上述 + vision 三件套 | 3.376–3.377 | 2.370 | 57.14 | -26.7% / +36.4% | 0.0 |
-| 上述 + `COMM_OPT=1`（fast RMS + BKCL 8，上一版默认） | 2.928–2.931 | 2.729–2.732 | 57.14 | -36.4% / +57.2% | 0.0 |
-| 上述 + `REDUCE_BF16=1`（中间档） | 2.566–2.572 | 3.110–3.118 | 57.13 | -44.2% / +79.3% | 24 步 mean 0.0054 / max 0.054 |
-| 上述 + `REDUCE_BF16=1 XBLAS_BF16=1`（当前默认，500 步） | **2.079** | **3.848** | 57.61 | **-54.8% / +121.5%** | 500 步 MAE 0.0022 / max 0.0270 |
+| 配置                                                    |      s/step |   samples/s | 峰值 GiB |             相对基线 |                        loss 差 |
+| ------------------------------------------------------- | ----------: | ----------: | -------: | -------------------: | -----------------------------: |
+| full AC + sharded（历史基线）                           |       4.604 |       1.737 |    23.59 |                  n/a |                            n/a |
+| AC=none                                                 |       4.200 |       1.905 |    43.41 |        -8.8% / +9.6% |                            0.0 |
+| `FSDP_NOSHARD_ALL=1` + full AC                          |       3.891 |       2.056 |    34.66 |      -15.5% / +18.4% |                            0.0 |
+| `FSDP_NOSHARD_ALL=1` + AC=none                          |   **3.484** |   **2.296** |    57.01 |  **-24.3% / +32.2%** |                            0.0 |
+| 上述 + `FAST_MATH=1`（中间默认）                        | 3.394–3.398 |       2.355 |    57.01 |      -26.3% / +35.6% |         mean 0.005 / max 0.028 |
+| 上述 + `COSMOS_QWEN3VL_VISUAL_INDEX=1`                  | 3.380–3.390 | 2.360–2.367 |    57.06 |      -26.6% / +36.1% |                            0.0 |
+| 上述 + vision 三件套                                    | 3.376–3.377 |       2.370 |    57.14 |      -26.7% / +36.4% |                            0.0 |
+| 上述 + `COMM_OPT=1`（fast RMS + BKCL 8，上一版默认）    | 2.928–2.931 | 2.729–2.732 |    57.14 |      -36.4% / +57.2% |                            0.0 |
+| 上述 + `REDUCE_BF16=1`（中间档）                        | 2.566–2.572 | 3.110–3.118 |    57.13 |      -44.2% / +79.3% |  24 步 mean 0.0054 / max 0.054 |
+| 上述 + `REDUCE_BF16=1 XBLAS_BF16=1`（当前默认，500 步） |   **2.079** |   **3.848** |    57.61 | **-54.8% / +121.5%** | 500 步 MAE 0.0022 / max 0.0270 |
 
 前 8 行保持**训练语义同配置**（同 global batch、batch 构成、数据顺序、精度、
 LR），逐 rank loss 0.0。最后两行是 math-changing，loss 列单独给出。它们都会
@@ -76,25 +76,25 @@ PR #39 的 chunked CE 仍是 opt-in（`CHUNKED_CE=1`）：24 步 -0.62%，但峰
 
 ### 0.1 当前优化项与结果（2026-11-26）
 
-**默认开启（P800 launcher；A800 上 XPU-only 项自动跳过）**
+#### 默认开启（P800 launcher；A800 上 XPU-only 项自动跳过）
 
-| 优化项 | 机制 | 结果 | loss | 状态 |
-|---|---|---|---:|---|
-| `FSDP_NOSHARD_ALL=1` | 去掉 forward 后 reshard / backward 重新 all-gather | 3.891（-15.5%），34.66 GiB | 0.0 | 默认 |
-| `AC_MODE=none` | 去掉 activation recompute | 与上一项合计 3.484（-24.3%），57.01 GiB | 0.0 | 默认 |
-| `FAST_MATH=1` | fast SiLU/GELU/div/bf16 rounding 四件套 | 3.394–3.398（-2.5%） | mean 0.005 / max 0.028 | 默认（math-changing，已接受） |
-| `VISION_THREE_PIECE=1` | CPU visual index + host vision cu_seqlens + eager vision RoPE | 3.376–3.377（-0.5% 到 -0.8%） | 0.0 | 默认（Kunlun） |
-| `COMM_OPT=1` | `USE_FAST_RMS_LAYER_NORM=1` + `BKCL_MAX_CLUSTERS=8` | 2.928–2.931（-13.2%） | 0.0 | 默认（loss-exact，Kunlun） |
-| `REDUCE_BF16=1` | FSDP 梯度 reduce-scatter FP32 -> BF16 | 单开 2.566–2.572；+COMM_OPT 2.130–2.132 | 24 步 mean 0.0054 / max 0.054 | 默认（math-changing） |
-| `XBLAS_BF16=1` | XBLAS GEMM compute type = bf16 | **2.079（500 步），3.848 samples/s** | **500 步 MAE 0.0022 / max 0.0270（组合）** | **当前默认（forward math-changing）** |
+| 优化项                 | 机制                                                          | 结果                                    |                                       loss | 状态                                  |
+| ---------------------- | ------------------------------------------------------------- | --------------------------------------- | -----------------------------------------: | ------------------------------------- |
+| `FSDP_NOSHARD_ALL=1`   | 去掉 forward 后 reshard / backward 重新 all-gather            | 3.891（-15.5%），34.66 GiB              |                                        0.0 | 默认                                  |
+| `AC_MODE=none`         | 去掉 activation recompute                                     | 与上一项合计 3.484（-24.3%），57.01 GiB |                                        0.0 | 默认                                  |
+| `FAST_MATH=1`          | fast SiLU/GELU/div/bf16 rounding 四件套                       | 3.394–3.398（-2.5%）                    |                     mean 0.005 / max 0.028 | 默认（math-changing，已接受）         |
+| `VISION_THREE_PIECE=1` | CPU visual index + host vision cu_seqlens + eager vision RoPE | 3.376–3.377（-0.5% 到 -0.8%）           |                                        0.0 | 默认（Kunlun）                        |
+| `COMM_OPT=1`           | `USE_FAST_RMS_LAYER_NORM=1` + `BKCL_MAX_CLUSTERS=8`           | 2.928–2.931（-13.2%）                   |                                        0.0 | 默认（loss-exact，Kunlun）            |
+| `REDUCE_BF16=1`        | FSDP 梯度 reduce-scatter FP32 -> BF16                         | 单开 2.566–2.572；+COMM_OPT 2.130–2.132 |              24 步 mean 0.0054 / max 0.054 | 默认（math-changing）                 |
+| `XBLAS_BF16=1`         | XBLAS GEMM compute type = bf16                                | **2.079（500 步），3.848 samples/s**    | **500 步 MAE 0.0022 / max 0.0270（组合）** | **当前默认（forward math-changing）** |
 
-**Opt-in（需要显式开启；均未默认）**
+#### Opt-in（需要显式开启；均未默认）
 
-| 优化项 | 机制 | 结果 | loss | 说明 |
-|---|---|---|---:|---|
+| 优化项         | 机制                                      | 结果                                |                               loss | 说明                              |
+| -------------- | ----------------------------------------- | ----------------------------------- | ---------------------------------: | --------------------------------- |
 | `CHUNKED_CE=1` | 只对监督 token 分块算 CE，反向重算 logits | 3.376 上 -0.62%；2.08 栈上仅约 0.2% | mean 0.0031 / max 0.0141（旧基线） | +1.9 GiB；梯度不等价，保持 opt-in |
 
-**已排除/受阻**
+#### 已排除/受阻
 
 - attention 后端 cosmos vs sdpa：-1.3% 且 loss 漂移，保留 sdpa。
 - FC fusion、`XPYTORCH_RUN_ENHANCE`、`XDNN_USE_FASTER_SWISH`、FSDP copy-in overlap、
@@ -218,12 +218,12 @@ re-all-gather（`cosmos_framework/model/generator/vlm_model.py` 的 `FSDP_NOSHAR
 
 P800 上可拆的项：
 
-| 算子 | 占比 | 可能来源 | 方向 |
-|---|---:|---|---|
-| `strided_slice_copy2d` | 8.20% | FSDP all-gather copy-out、mRoPE 切片 | NOSHARD_ALL 已去掉 backward re-gather；再 profile 看剩余部分 |
-| `chunk_cat_cast_2d` | 2.11% | FSDP 参数打包/解包 | 检查 flat-param/reshard 策略；代码级 |
-| `transpose_0213_cluster` | 2.45% | SDPA heads-first 布局 | BSHD 原生 attention 可去掉，但 cosmos 后端实测无净收益 |
-| `cluster_cast_kl3` | 1.69% | autocast / RMSNorm fp32 边界 | BF16 RMSNorm 会改数值，不作为当前口径下的优化 |
+| 算子                     |  占比 | 可能来源                             | 方向                                                         |
+| ------------------------ | ----: | ------------------------------------ | ------------------------------------------------------------ |
+| `strided_slice_copy2d`   | 8.20% | FSDP all-gather copy-out、mRoPE 切片 | NOSHARD_ALL 已去掉 backward re-gather；再 profile 看剩余部分 |
+| `chunk_cat_cast_2d`      | 2.11% | FSDP 参数打包/解包                   | 检查 flat-param/reshard 策略；代码级                         |
+| `transpose_0213_cluster` | 2.45% | SDPA heads-first 布局                | BSHD 原生 attention 可去掉，但 cosmos 后端实测无净收益       |
+| `cluster_cast_kl3`       | 1.69% | autocast / RMSNorm fp32 边界         | BF16 RMSNorm 会改数值，不作为当前口径下的优化                |
 
 优先级：先用 NOSHARD_ALL 后的新 profile 重新量化，再决定是否值得改代码。
 不要直接按 15% 作为可回收上限；其中一部分与计算核重叠/排队。
@@ -282,13 +282,13 @@ P800 的 `KL_XID_C2C_EVENT` 等链路指标仍应作为环境健康检查，但�
 
 一次 active step、8 个 rank 的 XPUTX 模块范围（`module_profile3`）：
 
-| 范围 | 总时长 | 每 rank-step | 说明 |
-|---|---:|---:|---|
-| forward | 152.44 s | 19.06 s | 全局前向 |
-| backward | 245.41 s | 30.68 s | backward / forward = 1.61× |
-| language_model | 120.32 s | 15.04 s | 占 forward 的 78.9% |
-| visual | 7.61 s | 0.95 s | 占 forward 的 5.0% |
-| lm_head | 0.10 s | 0.01 s | 可忽略 |
+| 范围           |   总时长 | 每 rank-step | 说明                       |
+| -------------- | -------: | -----------: | -------------------------- |
+| forward        | 152.44 s |      19.06 s | 全局前向                   |
+| backward       | 245.41 s |      30.68 s | backward / forward = 1.61× |
+| language_model | 120.32 s |      15.04 s | 占 forward 的 78.9%        |
+| visual         |   7.61 s |       0.95 s | 占 forward 的 5.0%         |
+| lm_head        |   0.10 s |       0.01 s | 可忽略                     |
 
 - 在可测量的子模块里，LLM 占 **94%**（120.32 / (120.32+7.61)），视觉塔只有 **6%**。
 - 剩余约 16% 的 forward 时间在 embedding、位置编码、FSDP/其他路径。
@@ -302,31 +302,31 @@ P800 的 `KL_XID_C2C_EVENT` 等链路指标仍应作为环境健康检查，但�
 
 默认配置（`FSDP_NOSHARD_ALL=1 + AC=none`）的 3 步 profile（`newdef_profile`）：
 
-| 类别 | 占比 | 说明 |
-|---|---:|---|
-| cluster_unnamed | 55.13% | 未符号化 GEMM/conv 主体 |
-| layout/cast | 11.50% | `chunk_cat_cast`、`transpose_0213`、`cluster_cast` |
-| elementwise | 6.77% | `silu_bwd`、`tensor_calc_basic` 等 |
-| gemm(xblas) | 5.87% | 已符号化 `xblas fc_bf16` |
-| other | 5.63% | |
-| reduce_scatter | 4.60% | |
-| norm | 4.38% | |
-| strided_copy | 2.45% | |
-| all_gather | 2.28% | |
-| attention（显式命名） | 0.56% | |
-| rope | 0.26% | |
+| 类别                  |   占比 | 说明                                               |
+| --------------------- | -----: | -------------------------------------------------- |
+| cluster_unnamed       | 55.13% | 未符号化 GEMM/conv 主体                            |
+| layout/cast           | 11.50% | `chunk_cat_cast`、`transpose_0213`、`cluster_cast` |
+| elementwise           |  6.77% | `silu_bwd`、`tensor_calc_basic` 等                 |
+| gemm(xblas)           |  5.87% | 已符号化 `xblas fc_bf16`                           |
+| other                 |  5.63% |                                                    |
+| reduce_scatter        |  4.60% |                                                    |
+| norm                  |  4.38% |                                                    |
+| strided_copy          |  2.45% |                                                    |
+| all_gather            |  2.28% |                                                    |
+| attention（显式命名） |  0.56% |                                                    |
+| rope                  |  0.26% |                                                    |
 
 汇总（kernel 时间）：矩阵/cluster **61.00%**，通信 **7.37%**，layout/copy **13.95%**。
 collective 等待与 FP32 staging 不计入这 7.37%；实际通信成本远高于此，见 §4.7。
 
 单个 layout 算子：
 
-| 算子 | 默认配置 | 历史基线 | 变化 |
-|---|---:|---:|---|
-| `chunk_cat_cast_2d` | **5.33%** | 2.11% | 上升 |
-| `transpose_0213_cluster` | **4.24%** | 2.45% | 上升 |
-| `strided_slice_copy2d` | **2.45%** | 8.20% | 大幅下降 |
-| `cluster_cast_kl3` | 1.58% | 1.69% | 持平 |
+| 算子                     |  默认配置 | 历史基线 | 变化     |
+| ------------------------ | --------: | -------: | -------- |
+| `chunk_cat_cast_2d`      | **5.33%** |    2.11% | 上升     |
+| `transpose_0213_cluster` | **4.24%** |    2.45% | 上升     |
+| `strided_slice_copy2d`   | **2.45%** |    8.20% | 大幅下降 |
+| `cluster_cast_kl3`       |     1.58% |    1.69% | 持平     |
 
 解读：`FSDP_NOSHARD_ALL` 把 backward re-all-gather 的 `strided_copy` 压下去了
 （8.20% → 2.45%），但参数打包/布局的 `chunk_cat_cast` 和 SDPA 的
@@ -387,15 +387,15 @@ FSDP/PyTorch 的 reduce-scatter/collective 实现，预期上限 <2%，工作量
 **GEMM 已接近 P800 峰值。** 用 `torch.mm` 在单卡 P800 上测 Qwen3-VL-8B 的
 bf16 形状（`tools/llava_gemm_microbench.py`）：
 
-| 形状 | TFLOPS | 占 8192³ 峰值 |
-|---|---:|---:|
-| T1024 q_proj (4096×4096) | 102.6 | 86% |
-| T1024 k/v_proj (4096×1024) | 95.7 | 81% |
-| T1024 gate/up (4096×12288) | 112.8 | 95% |
-| T1024 down (12288×4096) | 106.1 | 89% |
-| T2048 gate/up | 113.1 | 95% |
-| T2048 down | 112.6 | 95% |
-| 8192³ peak probe | 118.8 | 100% |
+| 形状                       | TFLOPS | 占 8192³ 峰值 |
+| -------------------------- | -----: | ------------: |
+| T1024 q_proj (4096×4096)   |  102.6 |           86% |
+| T1024 k/v_proj (4096×1024) |   95.7 |           81% |
+| T1024 gate/up (4096×12288) |  112.8 |           95% |
+| T1024 down (12288×4096)    |  106.1 |           89% |
+| T2048 gate/up              |  113.1 |           95% |
+| T2048 down                 |  112.6 |           95% |
+| 8192³ peak probe           |  118.8 |          100% |
 
 主 MLP/attention 投影在 106–113 TFLOPS，已到峰值的 89–95%；T512 的
 k/v_proj 只有 66 TFLOPS，但 N=1024 的小投影在总 FLOPs 中占比很低。
@@ -413,11 +413,11 @@ cluster 引擎下被隐藏或互相竞争，软件重叠没有空间。
 单卡 P800 微基准（`tools/llava_transpose_microbench.py`、
 `tools/llava_elementwise_microbench.py`）：
 
-| 项目 | 实测 | 占 3.394 s/step（fast-math 默认） |
-|---|---:|---:|
-| QKV/输出 BHSD↔BSHD 转置，36 层 | 2.9–4.0 ms | **0.08–0.11%** |
-| SiLU fwd+bwd，36 层，S=2048 | 26.6 ms | **0.78%** |
-| FSDP chunk_cat，8B bf16 梯度 | 59.1 ms | **1.74%** |
+| 项目                           |       实测 | 占 3.394 s/step（fast-math 默认） |
+| ------------------------------ | ---------: | --------------------------------: |
+| QKV/输出 BHSD↔BSHD 转置，36 层 | 2.9–4.0 ms |                    **0.08–0.11%** |
+| SiLU fwd+bwd，36 层，S=2048    |    26.6 ms |                         **0.78%** |
+| FSDP chunk_cat，8B bf16 梯度   |    59.1 ms |                         **1.74%** |
 
 trace 里 `transpose_0213` 4.24%、`silu_bwd` 2.19%、`chunk_cat_cast` 5.33% 的
 占比主要是 **kernel `dur` 含排队/重叠**，不是 wall time。实际可回收上限合计
@@ -443,17 +443,17 @@ trace 里 `transpose_0213` 4.24%、`silu_bwd` 2.19%、`chunk_cat_cast` 5.33% 的
 BS14/Pool128/131072 tokens，chunked CE），不是 mapstyle 配方；其数字不能直接
 当作 mapstyle 的收益。
 
-| PR 优化 | 机制 | 对 mapstyle 的适用性 |
-|---|---|---|
-| `COSMOS_QWEN3VL_VISUAL_INDEX=1` | CPU visual index + `index_put` + DeepStack `index_add` | 已移植并实测；24 步 loss 0.0，单独 3.380–3.390 s/step（噪声内） |
-| `COSMOS_QWEN3VL_VISION_HOST_CU_SEQLENS=1` | host 预计算 vision cu_seqlens，减少 D2H | 已移植到 sdpa 路径；24 步 loss 0.0，单项归因被噪声淹没 |
-| `COSMOS_QWEN3VL_VISION_ROPE_EAGER=1` | vision 用原始 eager RoPE | 已移植并实测；24 步 loss 0.0，单独 3.3793 s/step |
-| `COSMOS_TORCH_CHUNKED_CE_TOKENS=4096` | 只对监督 token 分块算 CE，反向重算 logits | 已移植并实测（`CHUNKED_CE=1`，opt-in）；-0.62% s/step，但 +1.9 GiB 且梯度不等价，见 §4.6.2 |
-| BS14 / 131072 tokens / Pool128 | 动态组批 | **不适用**：mapstyle 的 exact resume 要求 `max_batch_size=1`/有序 batch；改大会失去精确续训并改变 batch 构成 |
-| `USE_FAST_RMS_LAYER_NORM=1`、`BKCL_MAX_CLUSTERS=8`、`XBLAS_GEMM_COMPUTE_TYPE=bf16`、allocator、`XPUCUDA_GREEDY_INIT` | XPU runtime 开关 | 已逐项隔离：BF16 reduce + BKCL 8 + fast RMS + XBLAS bf16 -> **2.08 s/step（-38%）**，见 §4.7；早期 bundle 变慢是 `XFA_GEMM_TYPE=float16`/`FASTER_SWISH` 等混入所致 |
-| `XDNN_USE_FASTER_SWISH=true`（unset `FAST_SWISH`） | 更快的 SiLU | 2 步 smoke：step2 3.097s ≈ 当前 fast-math 3.099s，无收益；PR 自己记录 500 步在 232 步 stall、grad norm 尖峰，风险高 |
-| `XFA_ACCUM_TYPE` / `XFA_GEMM_TYPE` | XFA attention 计算类型 | **不适用当前 sdpa 路径**；PR 配方用 `cosmos` attention，XFA 才生效 |
-| `VLM_SAFETENSORS_PATH` / `LLAVA_OV_LOCAL_DATA_DIR` | Nano-VLM 权重 / 离线数据目录 | 不适用/已有等价物（我们的 `DATASET_PATH` + `LLAVA_OV_LOCAL_DATA_DIR`） |
+| PR 优化                                                                                                              | 机制                                                   | 对 mapstyle 的适用性                                                                                                                                               |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `COSMOS_QWEN3VL_VISUAL_INDEX=1`                                                                                      | CPU visual index + `index_put` + DeepStack `index_add` | 已移植并实测；24 步 loss 0.0，单独 3.380–3.390 s/step（噪声内）                                                                                                    |
+| `COSMOS_QWEN3VL_VISION_HOST_CU_SEQLENS=1`                                                                            | host 预计算 vision cu_seqlens，减少 D2H                | 已移植到 sdpa 路径；24 步 loss 0.0，单项归因被噪声淹没                                                                                                             |
+| `COSMOS_QWEN3VL_VISION_ROPE_EAGER=1`                                                                                 | vision 用原始 eager RoPE                               | 已移植并实测；24 步 loss 0.0，单独 3.3793 s/step                                                                                                                   |
+| `COSMOS_TORCH_CHUNKED_CE_TOKENS=4096`                                                                                | 只对监督 token 分块算 CE，反向重算 logits              | 已移植并实测（`CHUNKED_CE=1`，opt-in）；-0.62% s/step，但 +1.9 GiB 且梯度不等价，见 §4.6.2                                                                         |
+| BS14 / 131072 tokens / Pool128                                                                                       | 动态组批                                               | **不适用**：mapstyle 的 exact resume 要求 `max_batch_size=1`/有序 batch；改大会失去精确续训并改变 batch 构成                                                       |
+| `USE_FAST_RMS_LAYER_NORM=1`、`BKCL_MAX_CLUSTERS=8`、`XBLAS_GEMM_COMPUTE_TYPE=bf16`、allocator、`XPUCUDA_GREEDY_INIT` | XPU runtime 开关                                       | 已逐项隔离：BF16 reduce + BKCL 8 + fast RMS + XBLAS bf16 -> **2.08 s/step（-38%）**，见 §4.7；早期 bundle 变慢是 `XFA_GEMM_TYPE=float16`/`FASTER_SWISH` 等混入所致 |
+| `XDNN_USE_FASTER_SWISH=true`（unset `FAST_SWISH`）                                                                   | 更快的 SiLU                                            | 2 步 smoke：step2 3.097s ≈ 当前 fast-math 3.099s，无收益；PR 自己记录 500 步在 232 步 stall、grad norm 尖峰，风险高                                                |
+| `XFA_ACCUM_TYPE` / `XFA_GEMM_TYPE`                                                                                   | XFA attention 计算类型                                 | **不适用当前 sdpa 路径**；PR 配方用 `cosmos` attention，XFA 才生效                                                                                                 |
+| `VLM_SAFETENSORS_PATH` / `LLAVA_OV_LOCAL_DATA_DIR`                                                                   | Nano-VLM 权重 / 离线数据目录                           | 不适用/已有等价物（我们的 `DATASET_PATH` + `LLAVA_OV_LOCAL_DATA_DIR`）                                                                                             |
 
 #### 4.6.1 实测（2026-11-26，24 步 step 9–24）
 
@@ -463,13 +463,13 @@ BS14/Pool128/131072 tokens，chunked CE），不是 mapstyle 配方；其数字�
 PR 的 cosmos varlen 路径不生效，host cu_seqlens 被适配到 sdpa 的 chunk 规划：
 tower 每步只做一次 `grid_thw.cpu()`，27 个 block 不再各自 D2H。
 
-| 配置（均在 fast-math 默认上） | 24 步 s/step | samples/s | 峰值 GiB | loss 差 |
-|---|---:|---:|---:|---:|
-| 无 vision flag（同日复测） | 3.4039 | 2.350 | 57.01 | n/a |
-| visual-index | 3.3799 / 3.3902 | 2.360–2.367 | 57.06 | 0.0 |
-| visual-index + host | 3.3917 | 2.359 | 57.06 | 0.0 |
-| visual-index + eager | 3.3793 | 2.367 | 57.14 | 0.0 |
-| 三件套 | **3.3756 / 3.3770** | **2.370** | 57.14 | 0.0 |
+| 配置（均在 fast-math 默认上） |        24 步 s/step |   samples/s | 峰值 GiB | loss 差 |
+| ----------------------------- | ------------------: | ----------: | -------: | ------: |
+| 无 vision flag（同日复测）    |              3.4039 |       2.350 |    57.01 |     n/a |
+| visual-index                  |     3.3799 / 3.3902 | 2.360–2.367 |    57.06 |     0.0 |
+| visual-index + host           |              3.3917 |       2.359 |    57.06 |     0.0 |
+| visual-index + eager          |              3.3793 |       2.367 |    57.14 |     0.0 |
+| 三件套                        | **3.3756 / 3.3770** |   **2.370** |    57.14 |     0.0 |
 
 （192 个 rank-step 逐一对比，loss 差均为 0.0；日志在
 `output/llava_mapstyle_p800_pr39_ab/logs/`。）
@@ -486,10 +486,10 @@ fast-math 默认 3.394–3.398，收益约 **-0.5% 到 -0.8%**；vision 只占 f
 每个 rank B=1、T=399–1919、监督 token 232–398，所以 4096 实际是“稀疏 CE”
 （一次 LM-head GEMM 只算监督 token），不是多 chunk。
 
-| 配置 | s/step | samples/s | 峰值 GiB | loss 差（192 rank-step） |
-|---|---:|---:|---:|---:|
-| 上一版默认（vision 三件套） | 3.3756 / 3.3770 | 2.370 | 57.14 | n/a |
-| + chunked CE 4096 | **3.3544 / 3.3550** | **2.385** | 59.02 | mean 0.0031 / max 0.0141 |
+| 配置                        |              s/step | samples/s | 峰值 GiB | loss 差（192 rank-step） |
+| --------------------------- | ------------------: | --------: | -------: | -----------------------: |
+| 上一版默认（vision 三件套） |     3.3756 / 3.3770 |     2.370 |    57.14 |                      n/a |
+| + chunked CE 4096           | **3.3544 / 3.3550** | **2.385** |    59.02 | mean 0.0031 / max 0.0141 |
 
 - 吞吐提升 **-0.62%**，两次复现（3.3550 / 3.3544）；峰值 **+1.9 GiB**，来自
   chunked autograd 的 FP32 LM-head 梯度累加器（151936×4096×4B ≈ 2.3 GiB，
@@ -528,10 +528,10 @@ reduce-scatter 成为主瓶颈**。隔离 A/B（24 步、step 9–24、同数据
 
 ### 4.7.1 loss-exact 分支（当前默认的一部分）
 
-| 配置 | s/step | samples/s | 峰值 GiB | loss vs 上一档 |
-|---|---:|---:|---:|---:|
-| vision 三件套 | 3.3756 / 3.3770 | 2.370 | 57.14 | n/a |
-| + `COMM_OPT=1`（fast RMS + BKCL 8） | **2.928–2.931** | **2.729–2.732** | 57.14 | **0.0** |
+| 配置                                |          s/step |       samples/s | 峰值 GiB | loss vs 上一档 |
+| ----------------------------------- | --------------: | --------------: | -------: | -------------: |
+| vision 三件套                       | 3.3756 / 3.3770 |           2.370 |    57.14 |            n/a |
+| + `COMM_OPT=1`（fast RMS + BKCL 8） | **2.928–2.931** | **2.729–2.732** |    57.14 |        **0.0** |
 
 - `USE_FAST_RMS_LAYER_NORM=1` 单独在 BF16 reduce 上 loss 0.0、吞吐噪声内；
   与 BKCL 组合后在 FP32 reduce 上单独测得 2.928–2.931（launcher 默认复验 2.9285）。
@@ -540,12 +540,12 @@ reduce-scatter 成为主瓶颈**。隔离 A/B（24 步、step 9–24、同数据
 
 ### 4.7.2 math-changing 分支（2026-11-26 已设为默认）
 
-| 配置 | s/step | samples/s | 峰值 GiB | loss vs 默认 |
-|---|---:|---:|---:|---:|
-| 上述 + `REDUCE_BF16=1` | 2.566–2.572 | 3.110–3.118 | 57.13 | mean 0.0054 / max 0.054 |
-| 上述 + `REDUCE_BF16=1` + fast RMS + BKCL 8 | 2.130–2.132 | 3.752–3.755 | 57.13 | 同上（RMS/BKCL 为 0.0） |
-| 上述 + `XBLAS_BF16=1`（当前默认，500 步） | **2.079** | **3.848** | 57.61 | **500 步 MAE 0.0022 / max 0.0270** |
-| 上述 + `CHUNKED_CE=1` | 2.0793 | 3.848 | 59.05 | chunked 边际收益约 0.2% |
+| 配置                                       |      s/step |   samples/s | 峰值 GiB |                       loss vs 默认 |
+| ------------------------------------------ | ----------: | ----------: | -------: | ---------------------------------: |
+| 上述 + `REDUCE_BF16=1`                     | 2.566–2.572 | 3.110–3.118 |    57.13 |            mean 0.0054 / max 0.054 |
+| 上述 + `REDUCE_BF16=1` + fast RMS + BKCL 8 | 2.130–2.132 | 3.752–3.755 |    57.13 |            同上（RMS/BKCL 为 0.0） |
+| 上述 + `XBLAS_BF16=1`（当前默认，500 步）  |   **2.079** |   **3.848** |    57.61 | **500 步 MAE 0.0022 / max 0.0270** |
+| 上述 + `CHUNKED_CE=1`                      |      2.0793 |       3.848 |    59.05 |            chunked 边际收益约 0.2% |
 
 - BF16 reduce：step 1 loss 8/8 逐位一致（forward 未变），step 2 起分叉；
   `fsdp_reduce_dtype` 只改 collective/staging，FSDP 会把结果 cast 回 FP32
@@ -572,10 +572,10 @@ worker），组顺序用 seed 42 确定性打乱。组内 T max/mean = **1.007**
 为 1.92。用独立 parquet + `dataloader_train.distributor.shuffle=false`
 跑 24 步（与 500 步基线并行在 8–15 卡，吞吐仅作初判）：
 
-| 配置 | s/step | samples/s | 峰值 GiB | 说明 |
-|---|---:|---:|---:|---|
-| 上一版默认（COMM_OPT） | 2.9285 | 2.732 | 57.14 | step 9–24 |
-| 长度均衡 | 2.7854 | 2.872 | 53.01 | 并行运行；clean 复测可能略好 |
+| 配置                   | s/step | samples/s | 峰值 GiB | 说明                         |
+| ---------------------- | -----: | --------: | -------: | ---------------------------- |
+| 上一版默认（COMM_OPT） | 2.9285 |     2.732 |    57.14 | step 9–24                    |
+| 长度均衡               | 2.7854 |     2.872 |    53.01 | 并行运行；clean 复测可能略好 |
 
 - 均衡把慢 step 从 **3.41 s 压到 2.94 s**，但下界仍是 **2.66 s**；均值只降
   **4.9%**。说明当前 step 有约 2.66 s 的固定下界，长度相关部分最多约 0.75 s。
@@ -594,18 +594,18 @@ worker），组顺序用 seed 42 确定性打乱。组内 T max/mean = **1.007**
 两个配置各跑 500 步，正好覆盖 4000 行一个 epoch。两者使用同数据顺序、
 同 seed、同 LR 计划；统计取 step 9–500：
 
-| 指标 | 上一版默认（COMM_OPT） | 新默认（+REDUCE_BF16 +XBLAS） |
-|---|---:|---:|
-| s/step | 2.9209 | **2.0791（-28.8%）** |
-| samples/s | 2.7389 | **3.8477（+40.5%）** |
-| 峰值 GiB | 57.14 | 57.61 |
-| loss 1–500 均值 | 0.554431 | 0.554738（+0.000307） |
-| loss 51–500 均值 | 0.537306 | 0.537754（+0.000448） |
-| loss 451–500 均值 | 0.533744 | 0.534151（+0.000407） |
-| 逐 step loss MAE / max | n/a | **0.002243 / 0.027005** |
-| Pearson r | n/a | **0.999257** |
-| 非有限值 | 0 | 0 |
-| grad norm mean / max | 10.418 / 105.50 | 10.317 / 86.99 |
+| 指标                   | 上一版默认（COMM_OPT） | 新默认（+REDUCE_BF16 +XBLAS） |
+| ---------------------- | ---------------------: | ----------------------------: |
+| s/step                 |                 2.9209 |          **2.0791（-28.8%）** |
+| samples/s              |                 2.7389 |          **3.8477（+40.5%）** |
+| 峰值 GiB               |                  57.14 |                         57.61 |
+| loss 1–500 均值        |               0.554431 |         0.554738（+0.000307） |
+| loss 51–500 均值       |               0.537306 |         0.537754（+0.000448） |
+| loss 451–500 均值      |               0.533744 |         0.534151（+0.000407） |
+| 逐 step loss MAE / max |                    n/a |       **0.002243 / 0.027005** |
+| Pearson r              |                    n/a |                  **0.999257** |
+| 非有限值               |                      0 |                             0 |
+| grad norm mean / max   |        10.418 / 105.50 |                10.317 / 86.99 |
 
 - 500 步的 loss 偏差比 24 步更小（MAE 0.0022 vs 0.0046），两条曲线在 50 步后
   基本重合；末 50 步均值差 +0.0004，远小于已接受的 fast-math。
@@ -623,11 +623,11 @@ worker），组顺序用 seed 42 确定性打乱。组内 T max/mean = **1.007**
 `PoolPackingBatcher(max_batch_size=2)` + `exact_map_resume=false`，
 `require_exact_resume=false`，24 步 step 9–24：
 
-| 模式 | s/step | samples/s | 峰值 GiB | exact resume |
-|---|---:|---:|---:|---|
-| B=1, AC=none（当前默认） | 2.084 | 3.838 | 57.61 | 是 |
-| B=2, AC=none（仅 24 步） | 2.467 | **6.486（+69%）** | 86.14 | 否 |
-| B=2, AC=full（250 步 epoch，稳定） | 2.798 | **5.718（+49%）** | 40.87 | 否 |
+| 模式                               | s/step |         samples/s | 峰值 GiB | exact resume |
+| ---------------------------------- | -----: | ----------------: | -------: | ------------ |
+| B=1, AC=none（当前默认）           |  2.084 |             3.838 |    57.61 | 是           |
+| B=2, AC=none（仅 24 步）           |  2.467 | **6.486（+69%）** |    86.14 | 否           |
+| B=2, AC=full（250 步 epoch，稳定） |  2.798 | **5.718（+49%）** |    40.87 | 否           |
 
 - B=2 的 step 时间只比 B=1 多 18%，samples 翻倍，直接验证了“固定权重工作”
   假设（§4.8）。
@@ -682,7 +682,6 @@ worker），组顺序用 seed 42 确定性打乱。组内 T max/mean = **1.007**
    250 步 epoch：**5.718 samples/s（+49%）**、40.87 GiB、末 50 步 loss
    0.5200（默认 0.5337），独立 launcher 已提供；AC=none 的 +69% 版本在
    step 29 OOM，只适合短测。B=3/BS14 在 96 GB 上预计 OOM。
-
 10. **P8（归因完成，负结果）**：2.079 栈设备内核时间中 communication
     43.06%（all_gather 22.59%、reduce_scatter 18.51%、all_reduce 1.44%），
     gemm 17.80%；设备平均 busy 仅 36%。`FSDP_NOSHARD_ALL` 日志为
@@ -700,7 +699,6 @@ worker），组顺序用 seed 42 确定性打乱。组内 T max/mean = **1.007**
     每步 optimizer 更新。该改动已回退；现有 FSDP2 + sharded optimizer 下这次
     all_gather 是正确性所需。后续只能尝试异步/重叠 unshard 或改变参数/
     优化器所有权。
-
 11. **P9（P0/P1 下游评测已完成，2026-11-26）**：
     - ai2d test 3088 题：base 83.13%、default 81.87%、throughput 82.42%，
       default vs throughput McNemar p=0.118；

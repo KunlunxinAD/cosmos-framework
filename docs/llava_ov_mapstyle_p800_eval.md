@@ -47,13 +47,13 @@ python tools/eval_ai2d.py --model-path <hf_dir> --output-dir output/eval_ai2d/<n
 同一 4000 行 ai2d 训练集，各训练 **一个 epoch**。DCP 训练完成后经
 `export_vlm_dcp.py` 导出 HF（bf16，17 GB）。
 
-| 名称 | 训练配置 | DCP | HF |
-|---|---|---|---|
-| base | 未 SFT | n/a | `/home/cosmos3/Qwen3-VL-8B-Instruct` |
-| default | B=1、500 步、exact resume、当前默认栈 | `/tmp/eval_ckpt/.../default_epoch/iter_500`（已删） | `/home/cosmos3/eval_hf/default` |
-| throughput | B=2、250 步、AC=full、no exact resume、LR=1e-5 | `/tmp/eval_ckpt/.../throughput_epoch/iter_250`（已删） | `/home/cosmos3/eval_hf/throughput` |
-| throughput_lr15 | 同上，LR=1.5e-5 | 已删 | `/home/cosmos3/eval_hf/throughput_lr15` |
-| throughput_lr2e | 同上，LR=2e-5 | 已删 | `/home/cosmos3/eval_hf/throughput_lr2e` |
+| 名称            | 训练配置                                       | DCP                                                    | HF                                      |
+| --------------- | ---------------------------------------------- | ------------------------------------------------------ | --------------------------------------- |
+| base            | 未 SFT                                         | n/a                                                    | `/home/cosmos3/Qwen3-VL-8B-Instruct`    |
+| default         | B=1、500 步、exact resume、当前默认栈          | `/tmp/eval_ckpt/.../default_epoch/iter_500`（已删）    | `/home/cosmos3/eval_hf/default`         |
+| throughput      | B=2、250 步、AC=full、no exact resume、LR=1e-5 | `/tmp/eval_ckpt/.../throughput_epoch/iter_250`（已删） | `/home/cosmos3/eval_hf/throughput`      |
+| throughput_lr15 | 同上，LR=1.5e-5                                | 已删                                                   | `/home/cosmos3/eval_hf/throughput_lr15` |
+| throughput_lr2e | 同上，LR=2e-5                                  | 已删                                                   | `/home/cosmos3/eval_hf/throughput_lr2e` |
 
 - default 在 step 500 的 LR 为 5.25e-7。throughput 使用 cycle=250/warmup=500，
   step 250 的 LR 同为 5.25e-7，两者“一个 epoch 结束时的 LR”一致。
@@ -70,19 +70,19 @@ python -m cosmos_framework.scripts.export_vlm_dcp \
 
 ## 4. 结果（3088 题）
 
-| 模型 | 正确/总数 | Accuracy | 95% CI | Invalid |
-|---|---:|---:|---:|---:|
-| base | 2567/3088 | **83.13%** | ±1.32 pp | 1 |
-| default（B=1） | 2528/3088 | **81.87%** | ±1.36 pp | 0 |
-| throughput（B=2） | 2545/3088 | **82.42%** | ±1.34 pp | 0 |
+| 模型              | 正确/总数 |   Accuracy |   95% CI | Invalid |
+| ----------------- | --------: | ---------: | -------: | ------: |
+| base              | 2567/3088 | **83.13%** | ±1.32 pp |       1 |
+| default（B=1）    | 2528/3088 | **81.87%** | ±1.36 pp |       0 |
+| throughput（B=2） | 2545/3088 | **82.42%** | ±1.34 pp |       0 |
 
 配对显著性（McNemar exact）：
 
-| 对比 | 仅前者对 | 仅后者对 | p |
-|---|---:|---:|---:|
-| default vs throughput | 44 | 61 | **0.118** |
-| base vs default | 132 | 93 | 0.011 |
-| base vs throughput | 117 | 95 | 0.149 |
+| 对比                  | 仅前者对 | 仅后者对 |         p |
+| --------------------- | -------: | -------: | --------: |
+| default vs throughput |       44 |       61 | **0.118** |
+| base vs default       |      132 |       93 |     0.011 |
+| base vs throughput    |      117 |       95 |     0.149 |
 
 结论：
 
@@ -99,11 +99,11 @@ python -m cosmos_framework.scripts.export_vlm_dcp \
 
 固定 B=2、250 步一个 epoch、cycle=250/warmup=500，只改 base LR：
 
-| LR | 正确/总数 | Accuracy | 95% CI | Invalid |
-|---|---:|---:|---:|---:|
-| **1e-5** | 2545/3088 | **82.42%** | ±1.34 pp | 0 |
-| 1.5e-5 | 2531/3088 | 81.96% | ±1.34 pp | 0 |
-| 2e-5 | 2501/3088 | 80.99% | ±1.36 pp | 0 |
+| LR       | 正确/总数 |   Accuracy |   95% CI | Invalid |
+| -------- | --------: | ---------: | -------: | ------: |
+| **1e-5** | 2545/3088 | **82.42%** | ±1.34 pp |       0 |
+| 1.5e-5   | 2531/3088 |     81.96% | ±1.34 pp |       0 |
+| 2e-5     | 2501/3088 |     80.99% | ±1.36 pp |       0 |
 
 更高的 LR 没有改善 ai2d。1e-5 最好，1.5e-5 的差异在噪声内，2e-5 下降约
 1.4 pp，因此 throughput 模式继续使用 1e-5。
@@ -115,19 +115,19 @@ python -m cosmos_framework.scripts.export_vlm_dcp \
 - Prompt/生成/分片与 ai2d 相同；脚本：
   [`tools/eval_scienceqa.py`](../tools/eval_scienceqa.py)。
 
-| 模型 | 正确/总数 | Accuracy | 95% CI | Invalid |
-|---|---:|---:|---:|---:|
-| base | 1853/2017 | **91.87%** | ±1.19 pp | 2 |
-| default（B=1） | 1831/2017 | **90.78%** | ±1.26 pp | 0 |
-| throughput（B=2） | 1838/2017 | **91.13%** | ±1.24 pp | 0 |
+| 模型              | 正确/总数 |   Accuracy |   95% CI | Invalid |
+| ----------------- | --------: | ---------: | -------: | ------: |
+| base              | 1853/2017 | **91.87%** | ±1.19 pp |       2 |
+| default（B=1）    | 1831/2017 | **90.78%** | ±1.26 pp |       0 |
+| throughput（B=2） | 1838/2017 | **91.13%** | ±1.24 pp |       0 |
 
 McNemar：
 
-| 对比 | 仅前者对 | 仅后者对 | p |
-|---|---:|---:|---:|
-| default vs throughput | 16 | 23 | **0.337** |
-| base vs default | 53 | 31 | 0.021 |
-| base vs throughput | 39 | 24 | 0.077 |
+| 对比                  | 仅前者对 | 仅后者对 |         p |
+| --------------------- | -------: | -------: | --------: |
+| default vs throughput |       16 |       23 | **0.337** |
+| base vs default       |       53 |       31 |     0.021 |
+| base vs throughput    |       39 |       24 |     0.077 |
 
 结论与 ai2d 一致：**B=2 与 B=1 没有显著质量差异**（p=0.337），throughput
 还略高 0.35 pp。两个 SFT checkpoint 都略低于 base：default 低 1.09 pp，在

@@ -146,6 +146,10 @@ not_on_site:
   # Kunlun fork recipes; maintained in the repository alongside the P800 code.
   - .agents/skills/cookbooks-xpu/**
   - docs/numa_cpu_affinity.md
+  - docs/llava_ov_mapstyle_p800.md
+  - docs/llava_ov_mapstyle_p800_eval.md
+  - docs/llava_ov_mapstyle_p800_optimization.md
+  - docs/llava_ov_mapstyle_p800_profile.md
   # How to maintain the docs, for doc developers.
   - docs/README.md
   # Migration record: where each retired cookbook notebook and README went in its agent skill.

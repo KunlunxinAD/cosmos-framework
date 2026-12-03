@@ -16,15 +16,15 @@ fast-math、vision 三件套、`COMM_OPT=1`、`REDUCE_BF16=1` 与 `XBLAS_BF16=1`
 
 ## 最终状态（2026-11-26）
 
-| 项目 | 结果 |
-|---|---|
-| Exact-resume 默认配置 | 2.079 s/step，3.848 samples/s，57.61 GiB（500 步一个 epoch） |
-| 历史适配基线 | 4.604 s/step，1.737 samples/s，23.59 GiB |
-| Save→resume | 32 步测试，第 16 步保存 checkpoint 后恢复到第 32 步；128 个 rank-step 完全一致，loss 差异 **0.0**，batch 与状态采样相同 |
-| 下游（ai2d test，3,088） | base 83.13%，default 81.87%，throughput 82.42%（default vs throughput p=0.118） |
-| 下游（ScienceQA-IMG，2,017） | base 91.87%，default 90.78%，throughput 91.13%（p=0.337） |
-| Throughput 模式（B=2，AC=full，无 exact resume） | 2.798 s/step，**5.718 samples/s（+49%）**，40.87 GiB；250 步一个 epoch；两个 benchmark 上与 default 均无显著差异 |
-| All-gather 实验 | `set_reshard_after_backward(False)` 达到 1.379 s/step，但 loss 发散（使用了过期的未分片参数）；已回滚，不是有效配置 |
+| 项目                                             | 结果                                                                                                                    |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Exact-resume 默认配置                            | 2.079 s/step，3.848 samples/s，57.61 GiB（500 步一个 epoch）                                                            |
+| 历史适配基线                                     | 4.604 s/step，1.737 samples/s，23.59 GiB                                                                                |
+| Save→resume                                      | 32 步测试，第 16 步保存 checkpoint 后恢复到第 32 步；128 个 rank-step 完全一致，loss 差异 **0.0**，batch 与状态采样相同 |
+| 下游（ai2d test，3,088）                         | base 83.13%，default 81.87%，throughput 82.42%（default vs throughput p=0.118）                                         |
+| 下游（ScienceQA-IMG，2,017）                     | base 91.87%，default 90.78%，throughput 91.13%（p=0.337）                                                               |
+| Throughput 模式（B=2，AC=full，无 exact resume） | 2.798 s/step，**5.718 samples/s（+49%）**，40.87 GiB；250 步一个 epoch；两个 benchmark 上与 default 均无显著差异        |
+| All-gather 实验                                  | `set_reshard_after_backward(False)` 达到 1.379 s/step，但 loss 发散（使用了过期的未分片参数）；已回滚，不是有效配置     |
 
 未决事项与限制：
 
@@ -206,13 +206,13 @@ python tools/llava_mapstyle_report.py "$OUTPUT_ROOT/logs/performance.log" --firs
 与上述相同的 8 卡拓扑和训练设置，使用完整两分片输入与 4,000 行上限。
 统计的第 9–24 步处理了 128 个样本，窗口内没有 checkpoint I/O。
 
-| 指标 | 测量值 |
-| --- | ---: |
-| 训练循环时间，第 9–24 步 | 73.67 s |
-| 每个优化器步耗时 | 4.604 s |
-| 聚合吞吐 | 1.737 samples/s |
-| 每步最慢 rank 的平均数据等待 | 3.87 ms |
-| PyTorch 峰值分配显存（最大 rank） | 23.59 GiB |
+| 指标                              |          测量值 |
+| --------------------------------- | --------------: |
+| 训练循环时间，第 9–24 步          |         73.67 s |
+| 每个优化器步耗时                  |         4.604 s |
+| 聚合吞吐                          | 1.737 samples/s |
+| 每步最慢 rank 的平均数据等待      |         3.87 ms |
+| PyTorch 峰值分配显存（最大 rank） |       23.59 GiB |
 
 原始日志与汇总为同一输出目录下的 `performance.log` 与 `performance.json`，
 与一致性日志放在一起。这是历史基线测量，不是相对 CUDA 或 streaming 配方
@@ -223,13 +223,13 @@ python tools/llava_mapstyle_report.py "$OUTPUT_ROOT/logs/performance.log" --firs
 相同的 8 卡拓扑、完整两分片输入与 4,000 行上限。历史行是 24 步
 （第 9–24 步）；当前默认行是一个 500 步 epoch（第 9–500 步）：
 
-| 指标 | 历史基线 | 当前默认配置 |
-| --- | ---: | ---: |
-| 每个优化器步耗时 | 4.604 s | **2.079 s** |
-| 聚合吞吐 | 1.737 samples/s | **3.848 samples/s** |
-| 最慢 rank 的平均数据等待 | 3.87 ms | 4.09 ms |
-| PyTorch 峰值分配显存 | 23.59 GiB | 57.61 GiB |
-| 相对先前配置的 loss | n/a | fast-math vs 历史：平均 0.005/最大 0.028；BF16/XBLAS vs COMM_OPT 默认：500 步 MAE 0.0022/最大 0.027 |
+| 指标                     |        历史基线 |                                                                                        当前默认配置 |
+| ------------------------ | --------------: | --------------------------------------------------------------------------------------------------: |
+| 每个优化器步耗时         |         4.604 s |                                                                                         **2.079 s** |
+| 聚合吞吐                 | 1.737 samples/s |                                                                                 **3.848 samples/s** |
+| 最慢 rank 的平均数据等待 |         3.87 ms |                                                                                             4.09 ms |
+| PyTorch 峰值分配显存     |       23.59 GiB |                                                                                           57.61 GiB |
+| 相对先前配置的 loss      |             n/a | fast-math vs 历史：平均 0.005/最大 0.028；BF16/XBLAS vs COMM_OPT 默认：500 步 MAE 0.0022/最大 0.027 |
 
 当前默认配置是一次配置变更（`AC_MODE=none`、`FSDP_NOSHARD_ALL=1`、
 `FAST_MATH=1`、`VISION_THREE_PIECE=1`、`COMM_OPT=1`、`REDUCE_BF16=1`、
