@@ -26,12 +26,15 @@ discusses for NVIDIA NGC containers must NOT be applied on XPU, where it removes
 | Vision SFT (Cosmos3-Nano)                    | `launch_sft_vision_nano.sh`           |
 | Vision SFT LoRA (Cosmos3-Super)              | `launch_sft_vision_super.sh`          |
 | Vision SFT (Cosmos3-Edge)                    | `launch_sft_vision_edge.sh`           |
+| Multi-control vineyard LoRA (Cosmos3-Nano)   | [Bonsai launcher][bonsai-launcher]    |
 | Reasoner Alignment SFT                       | `launch_sft_llava_ov.sh`              |
 | Reasoner Alignment SFT (Cosmos3-Nano)        | `launch_sft_videophy2_nano.sh`        |
 | Reasoner Alignment SFT (Cosmos3-Nano, P800)  | `launch_sft_videophy2_nano_p800.sh`   |
 | Reasoner Alignment SFT (Cosmos3-Super)       | `launch_sft_videophy2_super.sh`       |
 | Reasoner Alignment SFT (Cosmos3-Edge)        | `launch_sft_videophy2_edge.sh`        |
 | Video-conversation SFT (Cosmos3-Nano)        | `launch_sft_video.sh`                 |
+
+[bonsai-launcher]: ../.agents/skills/cosmos3-post-train-bonsai-vineyard-lora/scripts/train.sh
 
 ## Video SFT recipes
 
