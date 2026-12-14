@@ -7,7 +7,7 @@ import pytest
 import torch
 
 from cosmos_framework.configs.base.reasoner.experiment.dataflow_roles import VLMCollator
-from cosmos_framework.utils.misc import to
+from cosmos_framework.runtime.device import to
 
 pytestmark = [pytest.mark.L0, pytest.mark.CPU]
 

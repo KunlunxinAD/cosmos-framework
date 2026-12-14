@@ -170,7 +170,7 @@ def check_layout(root: str) -> bool:
 def check_stub_processor(root: str) -> bool:
     """Build the processor without importing torch-heavy training code."""
     try:
-        from cosmos_framework.data.generator.processors.cosmos3_edge_processing import (
+        from cosmos_framework.data.reasoner.processors.cosmos3_edge_processing import (
             build_cosmos3_edge_processor,
             is_cosmos3_edge_native_snapshot,
         )
@@ -194,7 +194,7 @@ def check_autoconfig(root: str) -> bool:
     try:
         # Registers model_type="cosmos3_edge" with the transformers Auto classes;
         # without this import AutoConfig rejects the snapshot as unknown.
-        import cosmos_framework.model.generator.reasoner.cosmos3_edge  # noqa: F401
+        import cosmos_framework.model.reasoner.edge  # noqa: F401
         from transformers import AutoConfig
     except Exception as exc:  # noqa: BLE001
         _fail(f"transformers/framework unavailable: {type(exc).__name__}: {exc}")

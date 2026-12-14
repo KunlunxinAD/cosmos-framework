@@ -74,7 +74,7 @@ OVERRIDES=(
 if [[ "$NVTX" == "1" ]]; then
     export NVTX_INJECTION64_PATH="$PROF/so/libxpuToolsExt.so"
     OVERRIDES+=(
-        "+trainer.callbacks.nvtx._target_=cosmos_framework.utils.callback.NVTXCallback"
+        "+trainer.callbacks.nvtx._target_=cosmos_framework.callbacks.nvtx.NVTXCallback"
         "+trainer.callbacks.nvtx.synchronize=$NVTX_SYNC"
     )
 fi
