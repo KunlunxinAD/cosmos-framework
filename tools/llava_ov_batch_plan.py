@@ -20,7 +20,7 @@ from cosmos_framework.configs.base.reasoner.experiment.llava_ov_batch_plan impor
     plan_step, summarize, validate_plan,
 )
 from cosmos_framework.data.generator.dataflow import IterableDistributor, PoolPackingBatcher
-from cosmos_framework.data.generator.processors import build_processor
+from cosmos_framework.data.reasoner.processors import build_processor
 
 
 def row_digest(row):

@@ -57,7 +57,7 @@ fast-math、vision 三件套、`COMM_OPT=1`、`REDUCE_BF16=1` 与 `XBLAS_BF16=1`
 - Throughput 启动脚本：
   `examples/launch_sft_llava_ov_mapstyle_throughput_p800.sh`。
 - P0/P1 评测导出的 HF checkpoint：
-  `/home/cosmos3/eval_hf/{default,throughput,throughput_lr15,throughput_lr2e}`。
+  `/path/to/eval_hf/{default,throughput,throughput_lr15,throughput_lr2e}`。
 - 评测脚本：`tools/eval_ai2d.py`、`tools/eval_scienceqa.py`、
   `tools/eval_mmstar.py`。
 - 主要日志：`output/llava_mapstyle_p800_pr39_ab/logs/`、
@@ -107,8 +107,8 @@ fast-math、vision 三件套、`COMM_OPT=1`、`REDUCE_BF16=1` 与 `XBLAS_BF16=1`
 例如在仓库根目录执行：
 
 ```bash
-export DATASET_PATH=/home/cosmos3/LLaVA-OneVision-ai2d-gpt4v
-export MODEL_PATH=/home/cosmos3/Qwen3-VL-8B-Instruct
+export DATASET_PATH=/path/to/LLaVA-OneVision-ai2d-gpt4v
+export MODEL_PATH=/path/to/Qwen3-VL-8B-Instruct
 export OUTPUT_ROOT="$PWD/output/llava_mapstyle_acceptance"
 export CUDA_VISIBLE_DEVICES=8,9,10,11,12,13,14,15  # 使用实际分配的卡
 mkdir -p "$DATASET_PATH"

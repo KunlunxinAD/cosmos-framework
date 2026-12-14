@@ -9,8 +9,8 @@ import time
 
 import torch
 
+from cosmos_framework.callbacks.base import Callback
 from cosmos_framework.utils import log
-from cosmos_framework.utils.callback import Callback
 
 
 class LLaVAMapstyleProbe(Callback):
