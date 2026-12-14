@@ -25,8 +25,8 @@ Checks:
      AutoConfig and the framework-native processor actually construct.
 
 Usage:
-    python tools/check_cosmos3_edge_snapshot.py /home/cosmos3/Cosmos3-Edge
-    python tools/check_cosmos3_edge_snapshot.py /home/cosmos3/Cosmos3-Edge --with-processor
+    python tools/check_cosmos3_edge_snapshot.py /path/to/Cosmos3-Edge
+    python tools/check_cosmos3_edge_snapshot.py /path/to/Cosmos3-Edge --with-processor
 """
 
 from __future__ import annotations
@@ -210,7 +210,7 @@ def check_autoconfig(root: str) -> bool:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("root", help="local snapshot directory, e.g. /home/cosmos3/Cosmos3-Edge")
+    ap.add_argument("root", help="local snapshot directory, e.g. /path/to/Cosmos3-Edge")
     ap.add_argument("--with-config", action="store_true", help="also run transformers AutoConfig")
     ap.add_argument("--with-processor", action="store_true", help="also build the native Edge processor")
     args = ap.parse_args()

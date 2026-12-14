@@ -342,7 +342,7 @@ fi
 # Collective health gate. A degraded XLink/C2C link still answers a 1 KB
 # all_reduce, so correctness is not a gate: require CC_MIN_BW GB/s of ring
 # bandwidth and report any new KL_XID_C2C_EVENT in dmesg. Adopted from the
-# qwen3.8-27b P800 runbook (/home/qwen/preflight_cc.sh); a link that has fallen
+# qwen3.8-27b P800 runbook (preflight_cc.sh); a link that has fallen
 # back to PCIe runs at ~18.7 GB/s instead of ~48 GB/s and kills training within
 # tens of steps.
 # ---------------------------------------------------------------------------

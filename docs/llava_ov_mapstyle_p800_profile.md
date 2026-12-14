@@ -34,9 +34,9 @@ XProfiler 将其解释为 start/stop cmd）。需要阶段切分时，再加 `NV
 与 `NVTX_INJECTION64_PATH`。
 
 ```bash
-cd /home/cosmos3/cosmos-framework
-export DATASET_PATH=/home/cosmos3/LLaVA-OneVision-ai2d-gpt4v
-export MODEL_PATH=/home/cosmos3/Qwen3-VL-8B-Instruct
+cd /path/to/cosmos-framework
+export DATASET_PATH=/path/to/LLaVA-OneVision-ai2d-gpt4v
+export MODEL_PATH=/path/to/Qwen3-VL-8B-Instruct
 export PROFILE_ROOT=$PWD/output/llava_mapstyle_p800_profile
 export XPU_DEVS=8,9,10,11,12,13,14,15   # xpu-smi 物理 id
 
@@ -352,9 +352,9 @@ sdnn 0.36%。时间模式只给硬件引擎聚合，不给 per-kernel/NCCL 分�
 ## 8. 复现命令
 
 ```bash
-cd /home/cosmos3/cosmos-framework
-export DATASET_PATH=/home/cosmos3/LLaVA-OneVision-ai2d-gpt4v
-export MODEL_PATH=/home/cosmos3/Qwen3-VL-8B-Instruct
+cd /path/to/cosmos-framework
+export DATASET_PATH=/path/to/LLaVA-OneVision-ai2d-gpt4v
+export MODEL_PATH=/path/to/Qwen3-VL-8B-Instruct
 export PROFILE_ROOT=$PWD/output/llava_mapstyle_p800_profile
 export XPU_DEVS=8,9,10,11,12,13,14,15
 MAX_ITER=12 PROFILE_FREQ=12 PROFILE_WARMUP=0 PROFILE_ACTIVE=4 \

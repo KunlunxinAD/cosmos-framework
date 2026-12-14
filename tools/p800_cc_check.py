@@ -7,7 +7,7 @@ A degraded XLink/C2C link still answers a 1 KB ``all_reduce`` correctly -- it ju
 falls back to PCIe (measured 18.7 GB/s vs 48.1 GB/s healthy), and a training run
 started on such a link dies within tens of steps with ``KL_XID_C2C_EVENT`` retries
 and a 600 s `_ALLGATHER_BASE` timeout. So the gate is bandwidth + dmesg, mirroring
-``/home/qwen/preflight_cc.sh`` from the qwen3.8-27b P800 runbook.
+``preflight_cc.sh`` from the qwen3.8-27b P800 runbook.
 
 Run under torchrun with one process per XPU::
 

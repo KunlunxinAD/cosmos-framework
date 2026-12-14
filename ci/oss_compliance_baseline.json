@@ -70,16 +70,6 @@
       "defa8f4046cbf7b0fa1209c5b544732a06715f7d7cb8c7b74b4d313e3f70fa95"
     ],
     [
-      ".agents/skills/evaluation/cosmos3/generator/physics_iq/run_with_cosmos_framework.ipynb",
-      "dependency-source",
-      "07bb065c4f5705e045c903cbeb7edb27306d5ed7a7318896833f82c6ffd97f0d"
-    ],
-    [
-      ".agents/skills/evaluation/cosmos3/generator/physics_iq/run_with_cosmos_framework.ipynb",
-      "dependency-source",
-      "fcff896e49178a234284b35d9a284f9a3ee0959c333fa7ba7bfec1041317243b"
-    ],
-    [
       ".github/workflows/gpu-tests.yml",
       "internal-resource",
       "7cc276f7358991568c71f8a3bbdf48641cb3292cbea60567909c8969d7541995"
@@ -1988,6 +1978,46 @@
       "docs/action_policy_libero_posttrain.md",
       "dependency-source",
       "b9d3049e0f7171280c18f66a2b72c3fffc6440f0dfe8a3c9b930c24bcd0e0dd7"
+    ],
+    [
+      "examples/launch_sft_llava_ov_p800.sh",
+      "internal-resource",
+      "5b6f785447bbe0da526a43cb7d4552313bc90ec807d7710ce3018ddc0d6228bd"
+    ],
+    [
+      "examples/launch_sft_llava_ov_p800.sh",
+      "internal-resource",
+      "6cb3b2beb63fb2677f87e5c55a2b1db69c43dee4231e376777da64c1c076b943"
+    ],
+    [
+      "examples/launch_sft_llava_ov_p800.sh",
+      "internal-resource",
+      "75d3eccc2764304d9ac37b6dd17ddd36f3887f1e1485b551f4d576f9c9e5617c"
+    ],
+    [
+      "examples/launch_sft_llava_ov_p800.sh",
+      "internal-resource",
+      "e0cbf7c4496ed79056f85fd385de79e3833ce2086293e42caeba0146f3a195d3"
+    ],
+    [
+      "examples/launch_sft_videophy2_nano_p800.sh",
+      "internal-resource",
+      "5a95bb7a0c906d297e1d056dc66b9b15b3bfd8422280b0d53ce2044899d144a1"
+    ],
+    [
+      "examples/launch_sft_videophy2_nano_p800.sh",
+      "internal-resource",
+      "82c2b9017ade58c875ef55d4b747bffca136c9325e44b652e9a1e7383a217bb0"
+    ],
+    [
+      "examples/launch_sft_videophy2_nano_p800.sh",
+      "internal-resource",
+      "c60d9c81b5d3500aac633e49b9d0ba75e578d4c557807231ee4d8af8c21c9b46"
+    ],
+    [
+      "examples/launch_sft_videophy2_nano_p800.sh",
+      "internal-resource",
+      "cbea2d7c1c244e56261d9fba6b41fe6461332945a6238a83e08b183ff64ec2f2"
     ]
   ],
   "removed_license_dependencies": [

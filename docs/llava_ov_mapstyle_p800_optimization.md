@@ -192,7 +192,7 @@ A800（`/home/rank0_trace.json.gz`，同分类口径，step 9–11）：
 ### 3.1 P0：FSDP reshard policy（已实测，已设为默认，数学中性）
 
 `FSDP_NOSHARD_ALL=1` 让 FSDP unit 在 forward 后不 reshard，跳过 backward 的
-re-all-gather（`cosmos_framework/model/generator/vlm_model.py` 的 `FSDP_NOSHARD_ALL` 分支）。
+re-all-gather（`cosmos_framework/runtime/manifests/reasoner.py` 的 `FSDP_NOSHARD_ALL` 分支）。
 本次日志 `released=64`。
 
 - full AC：3.891 s/step（-15.5%），34.66 GiB
