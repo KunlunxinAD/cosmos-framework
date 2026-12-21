@@ -5,6 +5,7 @@ import json
 import os
 import types
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 import omegaconf
 import pydantic
@@ -21,7 +22,6 @@ from cosmos_framework.inference.args import (
     SoundDataOverrides,
     VisionDataOverrides,
     VisionMode,
-    _get_nvml_device_memory_info,
     is_reasoner_only,
     reasoner_only_overrides,
 )
@@ -159,29 +159,25 @@ def test_build_parallelism(monkeypatch: pytest.MonkeyPatch):
     assert parallelism_args.compile_dynamic is False
 
 
-def test_get_nvml_device_memory_info_prefers_v2(monkeypatch: pytest.MonkeyPatch):
-    from cosmos_framework.inference import args
+def test_device_memory_uses_xpuml(monkeypatch: pytest.MonkeyPatch):
+    xpuml = Mock()
+    xpuml.xpumlDeviceGetMemoryInfo.return_value = types.SimpleNamespace(total=96 * 1024**3)
+    monkeypatch.setattr(args_module, "XMLIR_C", xpuml)
 
-    expected_info = types.SimpleNamespace(total=96 * 1024**3)
-
-    def fail_v1(_handle):
-        raise args.pynvml.NVMLError_NotSupported()
-
-    monkeypatch.setattr(args.pynvml, "nvmlDeviceGetMemoryInfo_v2", lambda _handle: expected_info, raising=False)
-    monkeypatch.setattr(args.pynvml, "nvmlDeviceGetMemoryInfo", fail_v1)
-
-    assert _get_nvml_device_memory_info(object()) is expected_info
+    assert args_module._get_device_memory_bytes.__wrapped__() == 96 * 1024**3
+    xpuml.xpumlDeviceGetHandleByIndex.assert_called_once_with(0)
+    xpuml.xpumlDeviceGetMemoryInfo.assert_called_once_with(xpuml.xpumlDeviceGetHandleByIndex.return_value)
+    xpuml.xpumlShutdown.assert_called_once_with()
 
 
-def test_get_nvml_device_memory_info_falls_back_when_v2_unavailable(monkeypatch: pytest.MonkeyPatch):
-    from cosmos_framework.inference import args
+def test_device_memory_falls_back_when_xpuml_unavailable(monkeypatch: pytest.MonkeyPatch):
+    xpuml = Mock()
+    xpuml.xpumlDeviceGetMemoryInfo.side_effect = RuntimeError("Unsupported memory query")
+    monkeypatch.setattr(args_module, "XMLIR_C", xpuml)
 
-    expected_info = types.SimpleNamespace(total=80 * 1024**3)
-
-    monkeypatch.delattr(args.pynvml, "nvmlDeviceGetMemoryInfo_v2", raising=False)
-    monkeypatch.setattr(args.pynvml, "nvmlDeviceGetMemoryInfo", lambda _handle: expected_info)
-
-    assert _get_nvml_device_memory_info(object()) is expected_info
+    with patch("torch.cuda.is_available", return_value=False):
+        assert args_module._get_device_memory_bytes.__wrapped__() == 128 * 1024**3
+    xpuml.xpumlShutdown.assert_called_once_with()
 
 
 def test_checkpoints():
@@ -228,12 +224,16 @@ def test_checkpoints():
 )
 def test_distilled_checkpoint_uses_published_fixed_step_schedule(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
     checkpoint_name: str,
     repository: str,
     revision: str,
     expected_resolution: str,
     expected_base_fps: int,
 ) -> None:
+    # The validator also reads the launcher environment, including on CPU workers.
+    monkeypatch.setenv("WORLD_SIZE", "4")
+    monkeypatch.setenv("LOCAL_WORLD_SIZE", "4")
     args = OmniSetupOverrides(
         checkpoint_path=checkpoint_name,
         output_dir=tmp_path / "outputs",
