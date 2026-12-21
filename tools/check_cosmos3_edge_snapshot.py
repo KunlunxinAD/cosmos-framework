@@ -25,8 +25,8 @@ Checks:
      AutoConfig and the framework-native processor actually construct.
 
 Usage:
-    python tools/check_cosmos3_edge_snapshot.py /home/cosmos3/Cosmos3-Edge
-    python tools/check_cosmos3_edge_snapshot.py /home/cosmos3/Cosmos3-Edge --with-processor
+    python tools/check_cosmos3_edge_snapshot.py /path/to/Cosmos3-Edge
+    python tools/check_cosmos3_edge_snapshot.py /path/to/Cosmos3-Edge --with-processor
 """
 
 from __future__ import annotations
@@ -170,7 +170,7 @@ def check_layout(root: str) -> bool:
 def check_stub_processor(root: str) -> bool:
     """Build the processor without importing torch-heavy training code."""
     try:
-        from cosmos_framework.data.generator.processors.cosmos3_edge_processing import (
+        from cosmos_framework.data.reasoner.processors.cosmos3_edge_processing import (
             build_cosmos3_edge_processor,
             is_cosmos3_edge_native_snapshot,
         )
@@ -194,7 +194,7 @@ def check_autoconfig(root: str) -> bool:
     try:
         # Registers model_type="cosmos3_edge" with the transformers Auto classes;
         # without this import AutoConfig rejects the snapshot as unknown.
-        import cosmos_framework.model.generator.reasoner.cosmos3_edge  # noqa: F401
+        import cosmos_framework.model.reasoner.edge  # noqa: F401
         from transformers import AutoConfig
     except Exception as exc:  # noqa: BLE001
         _fail(f"transformers/framework unavailable: {type(exc).__name__}: {exc}")
@@ -210,7 +210,7 @@ def check_autoconfig(root: str) -> bool:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("root", help="local snapshot directory, e.g. /home/cosmos3/Cosmos3-Edge")
+    ap.add_argument("root", help="local snapshot directory, e.g. /path/to/Cosmos3-Edge")
     ap.add_argument("--with-config", action="store_true", help="also run transformers AutoConfig")
     ap.add_argument("--with-processor", action="store_true", help="also build the native Edge processor")
     args = ap.parse_args()

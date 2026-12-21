@@ -9,8 +9,8 @@ from types import SimpleNamespace
 import pytest
 import torch
 
+from cosmos_framework.runtime.device import Device
 from cosmos_framework.utils import cpu_affinity
-from cosmos_framework.utils.device import Device
 
 
 @pytest.fixture

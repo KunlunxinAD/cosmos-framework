@@ -38,8 +38,8 @@ from torch import Tensor
 from cosmos_framework.model.attention.flash2 import flash2_attention
 from cosmos_framework.model.attention.flash2.checks import flash2_attention_check
 from cosmos_framework.model.attention.masks import CausalType
-from cosmos_framework.model.attention.utils import log_or_raise_error
-from cosmos_framework.model.attention.utils.environment import is_torch_compiling
+from cosmos_framework.model.attention.support import log_or_raise_error
+from cosmos_framework.model.attention.support.environment import is_torch_compiling
 
 _UNSUPPORTED = (
     "The dense NATTEN fallback only serves problems that one dense FlashAttention-2 call "
@@ -58,8 +58,8 @@ def _mot_merge_helpers():
     ``model.generator.mot`` imports the attention package, so importing these at module
     scope would close an import cycle through this module's own package.
     """
-    from cosmos_framework.model.generator.mot.merge_attention import merge_attentions_ac_safe
-    from cosmos_framework.model.generator.mot.merge_bridge import MergeAttentionsBridge
+    from cosmos_framework.model.attention.merge_bridge import MergeAttentionsBridge
+    from cosmos_framework.model.mot.causal.merge_attention import merge_attentions_ac_safe
 
     return MergeAttentionsBridge, merge_attentions_ac_safe
 

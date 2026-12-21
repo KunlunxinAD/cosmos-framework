@@ -43,17 +43,17 @@ python tools/eval_ai2d.py --model-path <hf_dir> --output-dir output/eval_ai2d/<n
 
 ## 3. Checkpoint
 
-三个 checkpoint 使用同一 base（`/home/cosmos3/Qwen3-VL-8B-Instruct`）和
+三个 checkpoint 使用同一 base（`/path/to/Qwen3-VL-8B-Instruct`）和
 同一 4000 行 ai2d 训练集，各训练 **一个 epoch**。DCP 训练完成后经
 `export_vlm_dcp.py` 导出 HF（bf16，17 GB）。
 
 | 名称            | 训练配置                                       | DCP                                                    | HF                                      |
 | --------------- | ---------------------------------------------- | ------------------------------------------------------ | --------------------------------------- |
-| base            | 未 SFT                                         | n/a                                                    | `/home/cosmos3/Qwen3-VL-8B-Instruct`    |
-| default         | B=1、500 步、exact resume、当前默认栈          | `/tmp/eval_ckpt/.../default_epoch/iter_500`（已删）    | `/home/cosmos3/eval_hf/default`         |
-| throughput      | B=2、250 步、AC=full、no exact resume、LR=1e-5 | `/tmp/eval_ckpt/.../throughput_epoch/iter_250`（已删） | `/home/cosmos3/eval_hf/throughput`      |
-| throughput_lr15 | 同上，LR=1.5e-5                                | 已删                                                   | `/home/cosmos3/eval_hf/throughput_lr15` |
-| throughput_lr2e | 同上，LR=2e-5                                  | 已删                                                   | `/home/cosmos3/eval_hf/throughput_lr2e` |
+| base            | 未 SFT                                         | n/a                                                    | `/path/to/Qwen3-VL-8B-Instruct`         |
+| default         | B=1、500 步、exact resume、当前默认栈          | `/tmp/eval_ckpt/.../default_epoch/iter_500`（已删）    | `/path/to/eval_hf/default`              |
+| throughput      | B=2、250 步、AC=full、no exact resume、LR=1e-5 | `/tmp/eval_ckpt/.../throughput_epoch/iter_250`（已删） | `/path/to/eval_hf/throughput`           |
+| throughput_lr15 | 同上，LR=1.5e-5                                | 已删                                                   | `/path/to/eval_hf/throughput_lr15`      |
+| throughput_lr2e | 同上，LR=2e-5                                  | 已删                                                   | `/path/to/eval_hf/throughput_lr2e`      |
 
 - default 在 step 500 的 LR 为 5.25e-7。throughput 使用 cycle=250/warmup=500，
   step 250 的 LR 同为 5.25e-7，两者“一个 epoch 结束时的 LR”一致。
@@ -64,8 +64,8 @@ python tools/eval_ai2d.py --model-path <hf_dir> --output-dir output/eval_ai2d/<n
 ```bash
 python -m cosmos_framework.scripts.export_vlm_dcp \
   --checkpoint-path <iter_dir> --config-file <run>/config.yaml \
-  --output-dir /home/cosmos3/eval_hf/<name> \
-  --base-model-path-or-uri /home/cosmos3/Qwen3-VL-8B-Instruct --dtype bfloat16
+  --output-dir /path/to/eval_hf/<name> \
+  --base-model-path-or-uri /path/to/Qwen3-VL-8B-Instruct --dtype bfloat16
 ```
 
 ## 4. 结果（3088 题）
@@ -153,7 +153,7 @@ prompt（inline options / direct / 重排 A–D）的预测完全相同。人工
   不代表更长训练后的绝对质量。
 - 评测数据/模型路径：`output/eval_ai2d/{base,default,throughput,lr15,lr2e}/`、
   `output/eval_scienceqa/{base,default,throughput}/`；HF checkpoint 在
-  `/home/cosmos3/eval_hf/{default,throughput,throughput_lr15,throughput_lr2e}`；
+  `/path/to/eval_hf/{default,throughput,throughput_lr15,throughput_lr2e}`；
   base 首次评测日志在 `output/eval_ai2d/base/logs/`。
 
 ## 6. 下一步

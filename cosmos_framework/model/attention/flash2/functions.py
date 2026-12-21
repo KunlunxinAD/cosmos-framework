@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: OpenMDW-1.1
 
 """
-Attention Subpackage:
+the internal repository Attention Subpackage:
 Unified implementation for all Attention implementations.
 
 Flash Attention v2 (flash2) Backend: intermediate APIs
@@ -18,7 +18,7 @@ from torch import Tensor
 from cosmos_framework.model.attention.checks import assert_universal_tensor_checks
 from cosmos_framework.model.attention.flash2.checks import flash2_attention_check
 from cosmos_framework.model.attention.masks import CausalType
-from cosmos_framework.model.attention.utils.environment import is_torch_compiling
+from cosmos_framework.model.attention.support.environment import is_torch_compiling
 
 
 # --- COSMOS_FLASH2_SAC_CUSTOM_OP ---
@@ -392,7 +392,7 @@ def flash2_attention(
     assert isinstance(lse, Tensor)
     assert lse.dim() == 3  # [B,H,N] or [1,H,total_tokens]
 
-    # NOTE: Do NOT call .contiguous on LSE, otherwise Attention Merging backward pass will be
+
     # incorrect. All output and lse tensors passed into `merge_attentions` must have the same data
     # pointer as their corresponding attention autograd ops!
     # Affected Kunlun dense builds store LSE head-major across batches.
