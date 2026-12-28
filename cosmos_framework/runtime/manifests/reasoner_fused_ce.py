@@ -29,12 +29,13 @@ def configure_fused_weighted_ce(
     backend: str = "chunked",
     chunk_size: int = 4096,
     chunk_tokens: int = 0,
+    local_microbatch_mean: bool = False,
 ) -> None:
-    """Bind one shared SFT loss before activation checkpointing and FSDP.
+    """Bind the shared training loss before activation checkpointing and FSDP.
 
     Native bindings retain input preparation and multimodal dependencies.
-    Shared CP supplies the already-shifted local labels and global packed
-    boundaries; CP1 keeps the usual next-token shift in the loss function.
+    Shared CP supplies already-shifted local labels and global packed boundaries.
+    At CP1, the loss shifts ordinary labels and scores explicit next-token targets as supplied.
     """
     if getattr(model, "_cosmos_fused_weighted_ce", False):
         raise ValueError("Fused weighted CE is already configured")
@@ -49,6 +50,7 @@ def configure_fused_weighted_ce(
     @wraps(original_forward.__func__)
     def forward(self: nn.Module, *args: Any, **kwargs: Any) -> FusedWeightedCEOutput:
         labels = kwargs.pop("labels", None)
+        labels_are_next_token_targets = kwargs.pop("labels_are_next_token_targets", False)
         if labels is None:
             raise ValueError("Fused weighted CE training requires labels")
         kwargs.pop("logits_to_keep", None)
@@ -61,6 +63,8 @@ def configure_fused_weighted_ce(
             labels,
             spec.head_weight(),
             exponent=exponent,
+            labels_are_next_token_targets=labels_are_next_token_targets,
+            local_microbatch_mean=self.training and local_microbatch_mean,
             context_parallel_group=getattr(self, "_cosmos_cp_group", None),
             cu_seq_lens=boundaries,
             recompute=recompute,
@@ -73,7 +77,9 @@ def configure_fused_weighted_ce(
 
     model.forward = MethodType(forward, model)
     setattr(model, "_cosmos_fused_weighted_ce", True)
-    if backend == "chunked":
+    if chunk_tokens:
+        log.info(f"Fused weighted CE: PyTorch chunked projection with chunk_tokens={chunk_tokens}")
+    elif backend == "chunked":
         log.info(
             f"Fused weighted CE: backend=chunked chunk_size={chunk_size}; loss-only forward, "
             "logit recomputation in backward and one FP32 head accumulator. "

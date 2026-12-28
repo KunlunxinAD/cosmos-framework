@@ -11,7 +11,11 @@ import pandas as pd
 import psutil
 import torch
 import torch_xmlir._XMLIRC as XMLIR_C
-import wandb
+
+try:
+    import wandb
+except ImportError:
+    wandb = None  # type: ignore[assignment]
 
 from cosmos_framework.callbacks.every_n import EveryN
 from cosmos_framework.trainer.pipelines.base import PipelineBase
@@ -55,7 +59,7 @@ def log_prof_data(
     df = pd.DataFrame(data, columns=columns)
     summary_df = pd.DataFrame({"Avg": avg_values, "Max": max_values, "Min": min_values})
 
-    if wandb.run:
+    if wandb is not None and wandb.run:
         # Log the table
         table = wandb.Table(dataframe=df)
         wandb.log({"DeviceMonitor/prof_data": table}, step=iteration)
@@ -187,7 +191,7 @@ class DeviceMonitor(EveryN):
             log.info(f"{self.name} Stats:\n{summary_df.to_string()}")
             if self.log_memory_detail:
                 memory_stats = torch.cuda.memory_stats()
-                if wandb.run:
+                if wandb is not None and wandb.run:
                     wandb_memory_info = {f"mem/{key}": memory_stats[key] for key in memory_stats.keys()}
                     wandb.log(wandb_memory_info, step=iteration)
                 if self.save_s3:
