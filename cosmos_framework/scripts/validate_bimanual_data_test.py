@@ -181,7 +181,7 @@ def test_cli_requires_explicit_materialization_stage(bundle: Path, args: list[st
 def test_materialization_reports_native_batch(monkeypatch: pytest.MonkeyPatch, bundle: Path, stage: int) -> None:
     import torch
 
-    from cosmos_framework.datasets.generator.local_simulation import bimanual_config
+    from cosmos_framework.data.generator.local_simulation import bimanual_config
 
     def factory(**kwargs: Any) -> list[dict[str, Any]]:
         assert kwargs["stage"] == stage and kwargs["bundle_path"] == str(bundle)
@@ -205,7 +205,7 @@ def test_materialization_reports_native_batch(monkeypatch: pytest.MonkeyPatch, b
 def test_nonfinite_batch_fails(monkeypatch: pytest.MonkeyPatch, bundle: Path) -> None:
     import torch
 
-    from cosmos_framework.datasets.generator.local_simulation import bimanual_config
+    from cosmos_framework.data.generator.local_simulation import bimanual_config
 
     batch = {
         "_num_samples": 1,
@@ -216,3 +216,14 @@ def test_nonfinite_batch_fails(monkeypatch: pytest.MonkeyPatch, bundle: Path) ->
     monkeypatch.setattr(bimanual_config, "make_bimanual_local_dataloader", lambda **kwargs: [batch])
     with pytest.raises(ValueError, match="Non-finite tensor"):
         materialize_batch(bundle, 0)
+
+
+@pytest.mark.L0
+@pytest.mark.CPU
+def test_default_abc_grippers_share_the_shipped_bindings():
+    from cosmos_framework.data.generator.action.lance.abc_gripper_manifest import ABC_GRIPPER_MANIFEST_PATH
+    from cosmos_framework.datasets.generator.action.lance.abc_gripper_manifest import load_abc_gripper_manifest
+
+    manifest = load_abc_gripper_manifest()
+    assert manifest.path.samefile(ABC_GRIPPER_MANIFEST_PATH)
+    assert len(manifest.bindings) == 122414

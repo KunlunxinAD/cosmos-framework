@@ -4,13 +4,17 @@
     "nvidia.com",
     "www.nvidia.com",
     "docs.nvidia.com",
+    "docs.api.nvidia.com",
     "developer.nvidia.com",
     "forums.developer.nvidia.com",
     "research.nvidia.com",
     "build.nvidia.com",
     "catalog.ngc.nvidia.com",
+    "api.ngc.nvidia.com",
+    "org.ngc.nvidia.com",
     "helm.ngc.nvidia.com",
     "ngc.nvidia.com",
+    "pypi.nvidia.com",
     "integrate.api.nvidia.com",
     "api.nvidia.com",
     "nvidianews.nvidia.com",
@@ -68,9 +72,14 @@
     },
     {
       "id": "release-wording",
-      "pattern": "(?i)\\b(?:private preview|do not merge to main|PRE_RELEASE_INTERNAL|before[ -]+(?:EA|GA)|after[ -]+(?:EA|GA))\\b",
+      "pattern": "(?i)\\b(?:private preview|do not merge to main|PRE_RELEASE_INTERNAL|before[ -]+(?:EA|GA)|after[ -]+(?:EA|GA)|(?:until|before)\\s+(?:this|the)\\s+PR\\s+is\\s+merged|gh\\s+pr\\s+checkout|switch\\s+to\\s+(?:its|the)\\s+combined\\s+branch)\\b",
       "prose_only": true,
-      "message": "Describe current public behavior instead of internal release-stage wording."
+      "message": "Describe current public behavior on main instead of internal release-stage or pre-merge PR wording."
+    },
+    {
+      "id": "legacy-internal-name",
+      "pattern": "(?i)\\bimaginaire4\\b",
+      "message": "Use Cosmos / Cosmos-Framework instead of the legacy internal project name Imaginaire4."
     },
     {
       "id": "dependency-source",
@@ -86,13 +95,17 @@
         "facebookresearch",
         "vllm-project",
         "Dao-AILab",
+        "thu-ml",
         "flashinfer-ai",
         "SHI-Labs",
         "deepseek-ai",
         "google",
         "openai",
         "open-compass",
-        "astral-sh"
+        "astral-sh",
+        "opencv",
+        "PyAV-Org",
+        "dmlc"
       ],
       "message": "Depend on a published package or a repository from an approved organization."
     }

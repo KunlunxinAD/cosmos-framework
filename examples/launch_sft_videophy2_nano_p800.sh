@@ -278,14 +278,9 @@ TAIL_OVERRIDES=(
     # --- validation off by default ---
     "trainer.run_validation=$RUN_VALIDATION"
     # --- LR cycle length, which MUST track max_iter ---
-    # The recipe TOML pairs [trainer].max_iter = 50 with
-    # [scheduler].cycle_lengths = [50]. find_in_interval()
-    # (cosmos_framework/utils/functional/lr_scheduler.py:118) falls off the end of
-    # its loop and returns None once the cumulative cycle boundary is passed, and
-    # schedule() then indexes with that None:
-    #   KeyValidationError: ListConfig indices must be integers or slices, not NoneType
-    # So any max_iter above sum(cycle_lengths) aborts at step sum+1 -- with the
-    # stock [50] that is exactly iteration 51. Keep the two in step.
+    # The recipe sets max_iter and cycle_lengths to 50 and [50]. By default,
+    # _cycle_and_offset() in cosmos_framework/trainer/optimization/lr_scheduler.py
+    # raises ValueError past the last cycle. Extend the schedule for longer runs.
     "scheduler.cycle_lengths=$CYCLE_LENGTHS"
 )
 

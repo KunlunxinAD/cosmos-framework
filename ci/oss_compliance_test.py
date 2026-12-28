@@ -7,10 +7,15 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+import tomllib
 
 CI_DIR = Path(__file__).resolve().parent
 
@@ -76,6 +81,15 @@ class PublicHygieneTests(unittest.TestCase):
         priv_email = hygiene.scan_line("docs/a.md", 3, "Contact someone@nvidia.com", self.config)
         self.assertIn("personal-contact", {h.rule for h in priv_email})
 
+    def test_legacy_internal_name_and_pre_merge_pr_wording(self) -> None:
+        legacy = hygiene.scan_line(
+            "nim/schemas/multiview.py", 43, "# Follows the Imaginaire4 sampler recipe", self.config
+        )
+        self.assertIn("legacy-internal-name", {h.rule for h in legacy})
+
+        pre_merge = hygiene.scan_line("nim/README.md", 26, "Until the PR is merged, run gh pr checkout.", self.config)
+        self.assertIn("release-wording", {h.rule for h in pre_merge})
+
     def test_notebook_output_scanning(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -92,8 +106,14 @@ class PublicHygieneTests(unittest.TestCase):
                 "nbformat_minor": 5,
             }
             (root / "demo.ipynb").write_text(json.dumps(nb), encoding="utf-8")
+            (root / "leak.py").write_text("out = os.environ.get('IMAGINAIRE_OUTPUT_ROOT')\n", encoding="utf-8")
             findings = hygiene.scan_tree(root, self.config)
             self.assertIn("internal-resource", {f.rule for f in findings})
+            self.assertIn("internal-env-var", {f.rule for f in findings})
+            # Upstream scan_line contract must stay unaffected by repo-tree internal-env-var ratcheting.
+            self.assertEqual(
+                hygiene.scan_line("cosmos_framework/a.py", 1, "x = 'IMAGINAIRE_OUTPUT_ROOT'", self.config), []
+            )
 
 
 class SpdxAndLicensesTests(unittest.TestCase):
@@ -181,6 +201,34 @@ class SpdxAndLicensesTests(unittest.TestCase):
             finally:
                 sys.argv = old_argv
 
+    def test_scans_outer_packages_and_subpackage_third_party_notices(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "NOTICE").write_text("Cosmos\n", encoding="utf-8")
+            nim = root / "nim"
+            (nim / "cosmos3_serving" / "streaming").mkdir(parents=True)
+            (nim / "tests").mkdir(parents=True)
+            (nim / "THIRD_PARTY_NOTICES.md").write_text(
+                "The following modules in `cosmos3_serving/streaming/`:\n- `serving.py`\n",
+                encoding="utf-8",
+            )
+            (nim / "cosmos3_serving" / "streaming" / "serving.py").write_text(
+                "# SPDX-FileCopyrightText: Copyright contributors to the vLLM project\n"
+                "# SPDX-License-Identifier: Apache-2.0\n",
+                encoding="utf-8",
+            )
+            (nim / "tests" / "test_unlisted.py").write_text(
+                "# SPDX-FileCopyrightText: Copyright contributors to the vLLM project\n"
+                "# SPDX-License-Identifier: Apache-2.0\n",
+                encoding="utf-8",
+            )
+            (nim / "tests" / "missing_spdx.py").write_text("x = 1\n", encoding="utf-8")
+
+            findings = {(f.path, f.rule) for f in spdx.scan_repo(root)}
+            self.assertNotIn(("nim/cosmos3_serving/streaming/serving.py", "missing-notice-attribution"), findings)
+            self.assertIn(("nim/tests/test_unlisted.py", "missing-notice-attribution"), findings)
+            self.assertIn(("nim/tests/missing_spdx.py", "missing-spdx-header"), findings)
+
 
 class DependencyAuditTests(unittest.TestCase):
     def test_scans_nested_uv_lock_and_unapproved_git_source(self) -> None:
@@ -205,6 +253,19 @@ class DependencyAuditTests(unittest.TestCase):
             self.assertIn(("skills/demo/pyproject.toml", "removed-dependency:plyfile"), findings)
             self.assertIn(("skills/demo/pyproject.toml", "unapproved-git-source:foo:random-user"), findings)
             self.assertNotIn(("skills/demo/pyproject.toml", "unapproved-git-source:bar:NVIDIA"), findings)
+
+            # Verify Dockerfiles & shell scripts are also scanned for banned pip installs and unapproved git sources.
+            (root / "nim").mkdir()
+            (root / "nim" / "Dockerfile").write_text(
+                'ARG EXTRA_REPO="https://github.com/unapproved-org/fancy.git"\n'
+                'ARG OK_REPO="https://github.com/vllm-project/vllm.git"\n'
+                "RUN pip install --no-cache-dir \\\n    pyyaml-include==1.4.1\n",
+                encoding="utf-8",
+            )
+            docker_findings = set(deps.scan_dependencies(root))
+            self.assertIn(("nim/Dockerfile", "removed-dependency:pyyaml-include"), docker_findings)
+            self.assertIn(("nim/Dockerfile", "unapproved-git-source:fancy:unapproved-org"), docker_findings)
+            self.assertNotIn(("nim/Dockerfile", "unapproved-git-source:vllm:vllm-project"), docker_findings)
 
             # Verify removed-dependency cannot be suppressed via baseline JSON.
             baseline = root / "baseline.json"
@@ -258,8 +319,146 @@ class DocsAndImportsTests(unittest.TestCase):
             self.assertIn(("docs/guide.md", "missing-doc-module-cli", "cosmos_framework.not_here"), findings)
             self.assertIn(("docs/guide.md", "broken-doc-code-import", "cosmos_framework.removed_util"), findings)
 
+    def test_detects_shallow_checkout_parents_and_inference_wandb_coupling(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "cosmos_framework" / "inference").mkdir(parents=True)
+            (root / "cosmos_framework" / "runtime").mkdir(parents=True)
+            (root / "cosmos_framework" / "subpkg").mkdir(parents=True)
+            (root / "cosmos_framework" / "runtime" / "bad_wandb.py").write_text("import wandb\n", encoding="utf-8")
+            (root / "cosmos_framework" / "runtime" / "good_wandb.py").write_text(
+                "try:\n    import wandb\nexcept ImportError:\n    wandb = None\n",
+                encoding="utf-8",
+            )
+            (root / "cosmos_framework" / "subpkg" / "__init__.py").write_text("import wandb\n", encoding="utf-8")
+            (root / "cosmos_framework" / "subpkg" / "leaf.py").write_text("X = 1\n", encoding="utf-8")
+            (root / "cosmos_framework" / "inference" / "__init__.py").write_text(
+                "from cosmos_framework.subpkg import leaf\n",
+                encoding="utf-8",
+            )
+            (root / "cosmos_framework" / "inference" / "entry.py").write_text(
+                "from pathlib import Path\n"
+                "from cosmos_framework.runtime import bad_wandb, good_wandb\n"
+                "from cosmos_framework.subpkg import leaf\n"
+                "_BAD_ROOT = Path(__file__).resolve().parents[4]\n",
+                encoding="utf-8",
+            )
+            (root / "cosmos_framework" / "configs").mkdir(parents=True)
+            (root / "cosmos_framework" / "configs" / "exp.yaml").write_text(
+                "model:\n"
+                "  _target_: cosmos_framework.runtime.good_wandb.SomeClass.from_cfg\n"
+                "broken:\n"
+                "  _target_: cosmos_framework.missing_pkg.old_mod.DeadClass\n"
+                "deleted_in_existing_pkg:\n"
+                "  _target_: cosmos_framework.runtime.deleted_mod.DeletedClass\n",
+                encoding="utf-8",
+            )
+            findings = {(f.path, f.rule, f.target) for f in docs_imports.scan_repo(root)}
+            self.assertIn(
+                (
+                    "cosmos_framework/inference/entry.py",
+                    "shallow-checkout-parents",
+                    "line 4: parents[4] > repo_root parents[2]",
+                ),
+                findings,
+            )
+            self.assertIn(
+                (
+                    "cosmos_framework/inference/__init__.py",
+                    "unguarded-inference-wandb",
+                    "cosmos_framework.subpkg",
+                ),
+                findings,
+            )
+            self.assertIn(
+                (
+                    "cosmos_framework/inference/entry.py",
+                    "unguarded-inference-wandb",
+                    "cosmos_framework.runtime.bad_wandb",
+                ),
+                findings,
+            )
+            self.assertIn(
+                (
+                    "cosmos_framework/inference/entry.py",
+                    "unguarded-inference-wandb",
+                    "cosmos_framework.subpkg",
+                ),
+                findings,
+            )
+            self.assertIn(
+                (
+                    "cosmos_framework/configs/exp.yaml",
+                    "broken-target-reference",
+                    "cosmos_framework.missing_pkg.old_mod.DeadClass",
+                ),
+                findings,
+            )
+            self.assertIn(
+                (
+                    "cosmos_framework/configs/exp.yaml",
+                    "broken-target-reference",
+                    "cosmos_framework.runtime.deleted_mod.DeletedClass",
+                ),
+                findings,
+            )
+            self.assertNotIn(
+                (
+                    "cosmos_framework/configs/exp.yaml",
+                    "broken-target-reference",
+                    "cosmos_framework.runtime.good_wandb.SomeClass.from_cfg",
+                ),
+                findings,
+            )
+
 
 class UvAuditTests(unittest.TestCase):
+    def test_root_audit_baseline_tracks_only_locked_packages(self) -> None:
+        baseline = json.loads(uv_audit.DEFAULT_BASELINE.read_text(encoding="utf-8"))["uv_audit"]
+        lock = tomllib.loads((uv_audit.ROOT / "uv.lock").read_text(encoding="utf-8"))
+        locked = {pkg["name"] for pkg in lock["package"]}
+        self.assertEqual({name for _, name, _ in baseline} - locked, set())
+
+    def test_retired_vllm_stack_advisories_are_not_suppressed(self) -> None:
+        config = tomllib.loads((uv_audit.ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        ignored = config["tool"]["uv"].get("audit", {}).get("ignore", [])
+        baseline = json.loads(uv_audit.DEFAULT_BASELINE.read_text(encoding="utf-8"))["uv_audit"]
+        suppressed = set(ignored) | {identifier for _, _, identifier in baseline}
+        # Let the audit evaluate any future vLLM or diskcache dependency.
+        retired = {"GHSA-83vm-p52w-f9pw", "GHSA-hpv8-x276-m59f", "GHSA-w8v5-vhqr-4h9v"}
+        self.assertEqual(suppressed & (retired | {"GHSA-v267-gpq6-pvhv", "CVE-2026-59719"}), set())
+
+    def test_default_torch_matches_cu130(self) -> None:
+        # Dropping the last unqualified Torch pin can silently select the opt-in 2.13 build.
+        uv = shutil.which("uv")
+        if not uv or sys.version_info[:2] != (3, 13):
+            self.skipTest("CUDA group resolution requires uv and Python 3.13")
+        with tempfile.TemporaryDirectory() as tmp:
+            for group, expected in [
+                (None, "2.10.0+cu130"),
+                ("cu130", "2.10.0+cu130"),
+                ("cu130-torch213", "2.13.0+cu130"),
+            ]:
+                with self.subTest(group=group):
+                    cmd = [uv, "sync", "--frozen", "--offline", "--dry-run", "--python", sys.executable]
+                    cmd.extend(["--python-platform", "x86_64-manylinux_2_35"])
+                    if group:
+                        cmd.extend(["--group", group])
+                    result = subprocess.run(
+                        cmd,
+                        cwd=uv_audit.ROOT,
+                        env={
+                            **os.environ,
+                            "UV_PROJECT_ENVIRONMENT": str(Path(tmp) / "venv"),
+                            "UV_CACHE_DIR": str(Path(tmp) / "cache"),
+                            "NO_COLOR": "1",
+                        },
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn(f"+ torch=={expected}", result.stderr)
+
     def test_parses_vulnerabilities_and_adverse_statuses(self) -> None:
         sample = json.dumps(
             {
